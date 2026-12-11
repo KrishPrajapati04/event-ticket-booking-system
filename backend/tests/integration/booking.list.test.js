@@ -260,21 +260,31 @@ describe('GET /api/bookings/me', () => {
     ]));
   }, testTimeout);
 
-  it('returns bookings newest first', async () => {
+  it('returns bookings by bookedAt descending and then ID descending', async () => {
     const user = await createUser();
+    const [newerId, tiedId, olderId] = Array.from(
+      { length: 3 }, () => new mongoose.Types.ObjectId()
+    ).sort((a, b) => a.toString().localeCompare(b.toString()));
     const olderEvent = await createEvent('older');
     const newerEvent = await createEvent('newer');
     const older = await createBooking(user, olderEvent, {
+      _id: olderId,
       bookedAt: new Date('2024-01-01T10:00:00.000Z')
     });
     const newer = await createBooking(user, newerEvent, {
+      _id: newerId,
       bookedAt: new Date('2024-01-02T10:00:00.000Z')
+    });
+    const tied = await createBooking(user, newerEvent, {
+      _id: tiedId,
+      bookedAt: newer.bookedAt
     });
 
     const response = await listMyBookings(user);
 
     expect(response.status).toBe(200);
     expect(response.body.bookings.map(({ id }) => id)).toEqual([
+      tied._id.toString(),
       newer._id.toString(),
       older._id.toString()
     ]);

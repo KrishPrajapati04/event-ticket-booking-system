@@ -158,6 +158,22 @@ describe('event management', () => {
   }, testTimeout);
 
   describe('PUT /api/events/:id', () => {
+    it.each([
+      ['an unknown field', { unexpected: 'unsupported' }],
+      ['an unknown field alongside a valid field', { name: 'Attempted rename', unexpected: true }],
+      ['an empty body', {}]
+    ])('rejects %s with HTTP 400 without changing the event', async (_, payload) => {
+      const admin = await createTestUser('ADMIN');
+      const event = await createEventFixture('invalid-fields-' + randomUUID());
+      const events = getTestDatabase().collection('events');
+      const before = await events.findOne({ _id: event._id });
+
+      const response = await updateEvent(admin, event._id, payload);
+
+      expect(response.status).toBe(400);
+      expect(await events.findOne({ _id: event._id })).toEqual(before);
+    }, testTimeout);
+
     it('updates an event as an admin and persists the changes', async () => {
       const admin = await createTestUser('ADMIN');
       const event = await createEventFixture('successful');

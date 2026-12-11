@@ -165,15 +165,25 @@ describe('GET /api/events', () => {
     });
   }, testTimeout);
 
-  it('sorts events by dateTime ascending', async () => {
+  it('sorts events by dateTime ascending and then ID ascending', async () => {
     const user = await createTestUser('USER');
+    const [lateId, middleId, tiedId, earlyId] = Array.from(
+      { length: 4 }, () => new mongoose.Types.ObjectId()
+    ).sort((a, b) => a.toString().localeCompare(b.toString()));
     const lateEvent = await createEventFixture('late', {
+      _id: lateId,
       dateTime: dates.late
     });
     const earlyEvent = await createEventFixture('early', {
+      _id: earlyId,
       dateTime: dates.early
     });
+    const tiedEvent = await createEventFixture('tied', {
+      _id: tiedId,
+      dateTime: dates.middle
+    });
     const middleEvent = await createEventFixture('middle', {
+      _id: middleId,
       dateTime: dates.middle
     });
 
@@ -184,6 +194,7 @@ describe('GET /api/events', () => {
     expect(eventCodes).toEqual([
       earlyEvent.eventCode,
       middleEvent.eventCode,
+      tiedEvent.eventCode,
       lateEvent.eventCode
     ]);
   }, testTimeout);
