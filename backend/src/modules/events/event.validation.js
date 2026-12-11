@@ -34,3 +34,18 @@ export const createEventSchema = z
     imageUrl: httpUrlSchema.optional()
   })
   .strict();
+
+export const updateEventSchema = z
+  .object({
+    eventCode: z.string().trim().min(1, 'Event code is required.').optional(),
+    name: z.string().trim().min(1, 'Name is required.').optional(),
+    venue: z.string().trim().min(1, 'Venue is required.').optional(),
+    category: z.string().trim().min(1, 'Category is required.').optional(),
+    dateTime: z.coerce.date().optional(),
+    ticketPrice: priceSchema.optional(),
+    imageUrl: httpUrlSchema.nullable().optional()
+  })
+  .strict()
+  .refine((event) => Object.keys(event).length > 0, {
+    message: 'At least one event field is required.'
+  });

@@ -1,4 +1,9 @@
-import { createEvent, listUpcomingEvents } from './event.service.js';
+import {
+  createEvent,
+  deleteEvent,
+  listUpcomingEvents,
+  updateEvent
+} from './event.service.js';
 
 export const create = async (req, res, next) => {
   try {
@@ -13,6 +18,24 @@ export const list = async (req, res, next) => {
   try {
     const events = await listUpcomingEvents();
     res.status(200).json({ events });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const update = async (req, res, next) => {
+  try {
+    const event = await updateEvent(req.params.id, req.body);
+    res.status(200).json({ event });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const remove = async (req, res, next) => {
+  try {
+    await deleteEvent(req.params.id);
+    res.status(204).send();
   } catch (error) {
     next(error);
   }
