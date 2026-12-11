@@ -318,6 +318,23 @@ describe('POST /api/bookings/:id/cancel', () => {
     expect((await Event.findById(event._id).lean()).seatsAvailable).toBe(8);
   }, testTimeout);
 
+  it('rejects seat restoration that would exceed the safe integer limit', async () => {
+    const user = await createUser();
+    const inventory = Number.MAX_SAFE_INTEGER - 1;
+    const event = await createEvent('restore-overflow', { seatsAvailable: inventory });
+    const booking = await createBooking(user, event, { tickets: 3 });
+
+    const response = await cancelBooking(user, booking._id);
+
+    expect(response.status).toBe(409);
+    expect((await Event.findById(event._id).lean()).seatsAvailable).toBe(inventory);
+    expect((await Booking.findById(booking._id).lean())).toMatchObject({
+      status: 'CONFIRMED',
+      cancelledAt: null,
+      tickets: 3
+    });
+  }, testTimeout);
+
   it('rolls back booking status and inventory if seat restoration fails', async () => {
     const user = await createUser();
     const event = await createEvent('rollback', { seatsAvailable: 5 });

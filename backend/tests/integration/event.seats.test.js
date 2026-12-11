@@ -30,6 +30,7 @@ const { default: app } = await import('../../src/app.js');
 
 let testConnection;
 let users;
+let events;
 
 const createTestUser = async (role) => {
   const user = {
@@ -80,7 +81,9 @@ const addSeats = (user, eventId, seats) =>
 describe('POST /api/events/:id/add-seats', () => {
   beforeAll(async () => {
     testConnection = await connectTestDB();
-    users = getTestDatabase().collection('users');
+    const database = getTestDatabase();
+    users = database.collection('users');
+    events = database.collection('events');
     await Event.init();
     await cleanupStaleEventFixtures();
   }, testTimeout);
@@ -182,6 +185,21 @@ describe('POST /api/events/:id/add-seats', () => {
 
     expect(response.status).toBe(400);
     expect((await Event.findById(event._id).lean()).seatsAvailable).toBe(10);
+  }, testTimeout);
+
+  it.each([
+    ['negative', -1],
+    ['fractional', 1.5],
+    ['unsafe integer', Number.MAX_SAFE_INTEGER + 1]
+  ])('rejects adding seats to persisted %s inventory without changing it', async (_, inventory) => {
+    const admin = await createTestUser('ADMIN');
+    const event = await createEventFixture(`corrupt-${randomUUID()}`, 10);
+    await events.updateOne({ _id: event._id }, { $set: { seatsAvailable: inventory } });
+
+    const response = await addSeats(admin, event._id, 2);
+
+    expect(response.status).toBe(400);
+    expect((await events.findOne({ _id: event._id })).seatsAvailable).toBe(inventory);
   }, testTimeout);
 
   it('rejects an invalid event ID with HTTP 400', async () => {

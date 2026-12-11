@@ -129,6 +129,22 @@ describe('POST /api/events/:id/book', { timeout: 30_000 }, () => {
   });
 
   it.each([
+    ['fractional', 1.5],
+    ['unsafe integer', Number.MAX_SAFE_INTEGER + 1]
+  ])('rejects booking against persisted %s inventory without changing records', async (_, inventory) => {
+    const event = await createEvent();
+    const userId = await createUser();
+    const rawEvents = getTestDatabase().collection('events');
+    await rawEvents.updateOne({ _id: event._id }, { $set: { seatsAvailable: inventory } });
+
+    const response = await book(event.id, { tickets: 1 }, userId);
+
+    expect(response.status).toBe(409);
+    expect((await rawEvents.findOne({ _id: event._id })).seatsAvailable).toBe(inventory);
+    expect(await bookings.countDocuments({ eventId: event._id, userId })).toBe(0);
+  });
+
+  it.each([
     ['invalid-id', 400], [new mongoose.Types.ObjectId().toString(), 404]
   ])('rejects event ID %s with %i', async (id, status) => {
     const other = await createEvent();
