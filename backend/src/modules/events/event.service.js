@@ -2,7 +2,11 @@ import mongoose from 'mongoose';
 
 import { AppError } from '../../errors/AppError.js';
 import Event, { initializeEventIndexes } from './event.model.js';
-import { createEventSchema, updateEventSchema } from './event.validation.js';
+import {
+  createEventSchema,
+  searchEventSchema,
+  updateEventSchema
+} from './event.validation.js';
 
 export const publicEvent = (event) => {
   const result = {
@@ -50,11 +54,83 @@ export const createEvent = async (input) => {
 };
 
 export const listUpcomingEvents = async () => {
-  const events = await Event.find({ dateTime: { $gt: new Date() } }).sort({
-    dateTime: 1
-  });
+  return findUpcomingEvents();
+};
+
+const findUpcomingEvents = async (filters = []) => {
+  const events = await Event.find({
+    $and: [{ dateTime: { $gt: new Date() } }, ...filters]
+  }).sort({ dateTime: 1 });
 
   return events.map(publicEvent);
+};
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export const searchUpcomingEvents = async (input) => {
+  const result = searchEventSchema.safeParse(input);
+
+  if (!result.success) {
+    throw new AppError('Invalid search filters.', 400);
+  }
+
+  const {
+    name,
+    venue,
+    category,
+    startDate,
+    endDate,
+    minPrice,
+    maxPrice
+  } = result.data;
+  const filters = [];
+
+  if (name) {
+    filters.push({ name: { $regex: escapeRegex(name), $options: 'i' } });
+  }
+
+  if (venue) {
+    filters.push({ venue: { $regex: escapeRegex(venue), $options: 'i' } });
+  }
+
+  if (category) {
+    filters.push({
+      category: {
+        $regex: `^${escapeRegex(category)}$`,
+        $options: 'i'
+      }
+    });
+  }
+
+  if (startDate || endDate) {
+    const dateTime = {};
+
+    if (startDate) {
+      dateTime.$gte = startDate;
+    }
+
+    if (endDate) {
+      dateTime.$lte = endDate;
+    }
+
+    filters.push({ dateTime });
+  }
+
+  if (minPrice !== undefined || maxPrice !== undefined) {
+    const ticketPrice = {};
+
+    if (minPrice !== undefined) {
+      ticketPrice.$gte = minPrice;
+    }
+
+    if (maxPrice !== undefined) {
+      ticketPrice.$lte = maxPrice;
+    }
+
+    filters.push({ ticketPrice });
+  }
+
+  return findUpcomingEvents(filters);
 };
 
 const validateEventId = (id) => {

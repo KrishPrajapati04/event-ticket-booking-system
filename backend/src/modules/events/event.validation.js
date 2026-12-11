@@ -49,3 +49,39 @@ export const updateEventSchema = z
   .refine((event) => Object.keys(event).length > 0, {
     message: 'At least one event field is required.'
   });
+
+const queryNumber = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() !== '' ? Number(value) : value),
+  z.number().finite().min(0)
+);
+
+export const searchEventSchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    venue: z.string().trim().min(1).optional(),
+    category: z.string().trim().min(1).optional(),
+    startDate: z.coerce.date().optional(),
+    endDate: z.coerce.date().optional(),
+    minPrice: queryNumber.optional(),
+    maxPrice: queryNumber.optional()
+  })
+  .strict()
+  .superRefine((query, context) => {
+    if (query.startDate && query.endDate && query.startDate > query.endDate) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['startDate'],
+        message: 'startDate must not be after endDate.'
+      });
+    }
+
+    if (query.minPrice !== undefined &&
+        query.maxPrice !== undefined &&
+        query.minPrice > query.maxPrice) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['minPrice'],
+        message: 'minPrice must not be greater than maxPrice.'
+      });
+    }
+  });
