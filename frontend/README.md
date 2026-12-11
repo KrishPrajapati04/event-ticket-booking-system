@@ -11,6 +11,10 @@ Configure `VITE_API_BASE_URL` in a local `.env` using `.env.example` as a guide.
 
 Authentication is available at `/login` and `/register`. The Fetch client uses the existing backend contracts. A successful login stores only the token and public user in `sessionStorage`, scoped to the browser tab; passwords are never persisted. Logout and authenticated 401 responses clear the session. Failed login attempts do not invalidate an existing session. Registration returns to login without signing in automatically.
 
+`/` is the public discovery page. `/events` and `/bookings` require a restored session; `/admin/events` additionally requires an ADMIN role. Signed-in visitors to login or registration return to `/`. Regular users opening an admin URL receive an access-denied page, and unknown URLs show a 404. The protected pages are temporary placeholders with no business operations or API requests. Frontend guards control navigation; backend authorization remains responsible for access to API data.
+
+The shared navigation includes a keyboard-accessible mobile menu, Escape dismissal, active links, and logout. The main content receives focus on route changes. Session restoration reads storage synchronously before guards render.
+
 ```sh
 npm run build
 npm run preview
