@@ -25,7 +25,7 @@ const priceInPaise = (price) => {
   return paise;
 };
 
-const publicBooking = (booking) => ({
+export const publicBooking = (booking) => ({
   id: booking._id.toString(),
   userId: booking.userId._id
     ? booking.userId._id.toString()
@@ -149,4 +149,85 @@ export const listBookingsForUser = async (userId) => {
     .sort({ bookedAt: -1, _id: -1 });
 
   return bookings.map(publicBooking);
+};
+
+export const cancelBooking = async (userId, bookingId) => {
+  if (!mongoose.isValidObjectId(userId)) {
+    throw new AppError('Authentication required.', 401);
+  }
+
+  if (!/^[a-f\d]{24}$/i.test(bookingId)) {
+    throw new AppError('Invalid booking ID.', 400);
+  }
+
+  await Promise.all([initializeBookingIndexes(), initializeEventIndexes()]);
+
+  const session = await mongoose.startSession();
+
+  try {
+    let responseBooking;
+
+    await session.withTransaction(async () => {
+      const booking = await Booking.findById(bookingId).session(session);
+
+      if (!booking) {
+        throw new AppError('Booking not found.', 404);
+      }
+
+      if (booking.userId.toString() !== userId.toString()) {
+        throw new AppError('You cannot cancel this booking.', 403);
+      }
+
+      if (booking.status !== 'CONFIRMED') {
+        throw new AppError('Booking cannot be cancelled.', 409);
+      }
+
+      const event = await Event.findById(booking.eventId).session(session);
+
+      if (!event) {
+        throw new AppError('Event not found.', 404);
+      }
+
+      if (event.dateTime <= new Date()) {
+        throw new AppError('Event has already started.', 409);
+      }
+
+      const cancelledAt = new Date();
+      const updatedBooking = await Booking.findOneAndUpdate(
+        { _id: booking._id, userId, status: 'CONFIRMED' },
+        { $set: { status: 'CANCELLED', cancelledAt } },
+        { new: true, session, runValidators: true }
+      );
+
+      if (!updatedBooking) {
+        throw new AppError('Booking cannot be cancelled.', 409);
+      }
+
+      if (!Number.isSafeInteger(event.seatsAvailable) || event.seatsAvailable < 0 ||
+          !Number.isSafeInteger(booking.tickets) || booking.tickets < 1) {
+        throw new AppError('Seat inventory cannot be restored safely.', 409);
+      }
+
+      const maximumCurrentSeats = Number.MAX_SAFE_INTEGER - booking.tickets;
+      const updatedEvent = await Event.findOneAndUpdate(
+        {
+          _id: event._id,
+          dateTime: { $gt: new Date() },
+          seatsAvailable: { $lte: maximumCurrentSeats }
+        },
+        { $inc: { seatsAvailable: booking.tickets } },
+        { new: true, session, runValidators: true }
+      );
+
+      if (!updatedEvent) {
+        throw new AppError('Seat inventory exceeds the safe integer limit.', 409);
+      }
+
+      responseBooking = publicBooking(updatedBooking);
+    });
+
+    return responseBooking;
+  } finally {
+    await session.endSession();
+  }
 };
