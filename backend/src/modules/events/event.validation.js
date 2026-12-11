@@ -55,13 +55,24 @@ const queryNumber = z.preprocess(
   z.number().finite().min(0)
 );
 
+const searchDate = (endOfDay = false) => z.preprocess(
+  (value) => {
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return `${value}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`;
+    }
+
+    return value;
+  },
+  z.coerce.date()
+);
+
 export const searchEventSchema = z
   .object({
     name: z.string().trim().min(1).optional(),
     venue: z.string().trim().min(1).optional(),
     category: z.string().trim().min(1).optional(),
-    startDate: z.coerce.date().optional(),
-    endDate: z.coerce.date().optional(),
+    startDate: searchDate().optional(),
+    endDate: searchDate(true).optional(),
     minPrice: queryNumber.optional(),
     maxPrice: queryNumber.optional()
   })

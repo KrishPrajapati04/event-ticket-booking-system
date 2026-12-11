@@ -9,7 +9,7 @@ export const errorHandler = (error, req, res, next) => {
   }
 
   if (error.code === 11000) {
-    res.status(409).json({ message: 'Email is already registered.' });
+    res.status(409).json({ message: 'Resource already exists.' });
     return;
   }
 

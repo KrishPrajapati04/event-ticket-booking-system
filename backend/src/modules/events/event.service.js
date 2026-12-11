@@ -68,7 +68,7 @@ const findUpcomingEvents = async (filters = []) => {
       { archived: { $ne: true } },
       ...filters
     ]
-  }).sort({ dateTime: 1 });
+  }).sort({ dateTime: 1, _id: 1 });
 
   return events.map(publicEvent);
 };
