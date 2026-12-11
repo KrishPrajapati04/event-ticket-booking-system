@@ -1,0 +1,114 @@
+import mongoose from 'mongoose';
+
+import { AppError } from '../../errors/AppError.js';
+import Booking, { initializeBookingIndexes } from './booking.model.js';
+import { createBookingSchema } from './booking.validation.js';
+import Event, { initializeEventIndexes } from '../events/event.model.js';
+
+const validateEventId = (id) => {
+  if (!/^[a-f\d]{24}$/i.test(id)) {
+    throw new AppError('Invalid event ID.', 400);
+  }
+};
+
+const priceInPaise = (price) => {
+  if (!Number.isFinite(price) || price < 0 || Number(price.toFixed(2)) !== price) {
+    throw new AppError('Event price cannot be represented safely.', 409);
+  }
+
+  const paise = Math.round(price * 100);
+
+  if (!Number.isSafeInteger(paise)) {
+    throw new AppError('Event price cannot be represented safely.', 409);
+  }
+
+  return paise;
+};
+
+const publicBooking = (booking) => ({
+  id: booking._id.toString(),
+  userId: booking.userId.toString(),
+  eventId: booking.eventId.toString(),
+  tickets: booking.tickets,
+  ticketPriceAtBooking: booking.ticketPriceAtBooking,
+  totalPrice: booking.totalPrice,
+  status: booking.status,
+  bookedAt: booking.bookedAt,
+  cancelledAt: booking.cancelledAt
+});
+
+export const createBooking = async (userId, eventId, input) => {
+  if (!mongoose.isValidObjectId(userId)) {
+    throw new AppError('Authentication required.', 401);
+  }
+
+  validateEventId(eventId);
+
+  const result = createBookingSchema.safeParse(input);
+
+  if (!result.success) {
+    throw new AppError('Invalid ticket quantity.', 400);
+  }
+
+  const { tickets } = result.data;
+
+  await Promise.all([initializeBookingIndexes(), initializeEventIndexes()]);
+
+  const session = await mongoose.startSession();
+
+  try {
+    let responseBooking;
+
+    await session.withTransaction(async () => {
+      const event = await Event.findOneAndUpdate(
+        {
+          _id: eventId,
+          dateTime: { $gt: new Date() },
+          seatsAvailable: { $gte: tickets }
+        },
+        { $inc: { seatsAvailable: -tickets } },
+        { new: true, session, runValidators: true }
+      );
+
+      if (!event) {
+        const existingEvent = await Event.findById(eventId).session(session);
+
+        if (!existingEvent) {
+          throw new AppError('Event not found.', 404);
+        }
+
+        throw new AppError('Event has started or has insufficient seats.', 409);
+      }
+
+      const unitPricePaise = priceInPaise(event.ticketPrice);
+      const totalPricePaise = unitPricePaise * tickets;
+
+      if (!Number.isSafeInteger(totalPricePaise)) {
+        throw new AppError('Booking total exceeds the safe price limit.', 400);
+      }
+
+      const ticketPriceAtBooking = unitPricePaise / 100;
+      const totalPrice = totalPricePaise / 100;
+      const [booking] = await Booking.create(
+        [{
+          userId,
+          eventId: event._id,
+          tickets,
+          ticketPriceAtBooking,
+          ticketPrice: ticketPriceAtBooking,
+          totalPrice,
+          status: 'CONFIRMED',
+          bookedAt: new Date(),
+          cancelledAt: null
+        }],
+        { session }
+      );
+
+      responseBooking = publicBooking(booking);
+    });
+
+    return responseBooking;
+  } finally {
+    await session.endSession();
+  }
+};
