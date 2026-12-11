@@ -280,6 +280,35 @@ describe('GET /api/bookings/me', () => {
     ]);
   }, testTimeout);
 
+  it('keeps historical booking details accessible after its event is archived', async () => {
+    const user = await createUser();
+    const event = await createEvent('archived-history', {
+      imageUrl: 'https://example.com/archived-history.png'
+    });
+    const booking = await createBooking(user, event, {
+      status: 'CANCELLED',
+      cancelledAt: new Date()
+    });
+    await getTestDatabase().collection('events').updateOne(
+      { _id: event._id },
+      { $set: { archived: true } }
+    );
+
+    const response = await listMyBookings(user);
+
+    expect(response.status).toBe(200);
+    expect(response.body.bookings).toContainEqual(expect.objectContaining({
+      id: booking._id.toString(),
+      status: 'CANCELLED',
+      event: expect.objectContaining({
+        id: event._id.toString(),
+        eventCode: event.eventCode,
+        name: event.name,
+        imageUrl: event.imageUrl
+      })
+    }));
+  }, testTimeout);
+
   it('returns an empty bookings array when the user has no bookings', async () => {
     const user = await createUser();
 
