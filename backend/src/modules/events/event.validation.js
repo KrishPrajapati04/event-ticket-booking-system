@@ -85,3 +85,13 @@ export const searchEventSchema = z
       });
     }
   });
+
+export const addSeatsSchema = z
+  .object({
+    seats: z
+      .number()
+      .int()
+      .refine(Number.isSafeInteger, 'Seats must be a safe integer.')
+      .positive('Seats must be greater than zero.')
+  })
+  .strict();

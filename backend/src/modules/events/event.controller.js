@@ -1,5 +1,6 @@
 import {
   createEvent,
+  addSeatsToEvent,
   deleteEvent,
   listUpcomingEvents,
   searchUpcomingEvents,
@@ -46,6 +47,15 @@ export const remove = async (req, res, next) => {
   try {
     await deleteEvent(req.params.id);
     res.status(204).send();
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const addSeats = async (req, res, next) => {
+  try {
+    const event = await addSeatsToEvent(req.params.id, req.body);
+    res.status(200).json({ event });
   } catch (error) {
     next(error);
   }

@@ -4,6 +4,7 @@ import { AppError } from '../../errors/AppError.js';
 import Event, { initializeEventIndexes } from './event.model.js';
 import {
   createEventSchema,
+  addSeatsSchema,
   searchEventSchema,
   updateEventSchema
 } from './event.validation.js';
@@ -200,4 +201,37 @@ export const deleteEvent = async (id) => {
   if (!event) {
     throw new AppError('Event not found.', 404);
   }
+};
+
+export const addSeatsToEvent = async (id, input) => {
+  validateEventId(id);
+
+  const result = addSeatsSchema.safeParse(input);
+
+  if (!result.success) {
+    throw new AppError('Invalid seat quantity.', 400);
+  }
+
+  const seats = result.data.seats;
+  const maximumCurrentSeats = Number.MAX_SAFE_INTEGER - seats;
+  const event = await Event.findOneAndUpdate(
+    {
+      _id: id,
+      seatsAvailable: { $lte: maximumCurrentSeats }
+    },
+    { $inc: { seatsAvailable: seats } },
+    { new: true, runValidators: true }
+  );
+
+  if (event) {
+    return publicEvent(event);
+  }
+
+  const existingEvent = await Event.exists({ _id: id });
+
+  if (!existingEvent) {
+    throw new AppError('Event not found.', 404);
+  }
+
+  throw new AppError('Seat inventory exceeds the safe integer limit.', 400);
 };
