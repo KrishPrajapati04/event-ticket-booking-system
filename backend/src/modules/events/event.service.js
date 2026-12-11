@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { AppError } from '../../errors/AppError.js';
 import Booking from '../bookings/booking.model.js';
 import Event, { initializeEventIndexes } from './event.model.js';
+import { isSafeInventory, safeInventoryCondition } from './inventory.js';
 import {
   createEventSchema,
   addSeatsSchema,
@@ -281,7 +282,7 @@ export const addSeatsToEvent = async (id, input) => {
       _id: id,
       deletedAt: null,
       archived: { $ne: true },
-      seatsAvailable: { $lte: maximumCurrentSeats }
+      ...safeInventoryCondition({ maximum: maximumCurrentSeats })
     },
     { $inc: { seatsAvailable: seats } },
     { new: true, runValidators: true }
@@ -291,19 +292,18 @@ export const addSeatsToEvent = async (id, input) => {
     return publicEvent(event);
   }
 
-  const existingEvent = await Event.exists({ _id: id });
+  const existingEvent = await Event.findById(id).lean();
 
   if (!existingEvent) {
     throw new AppError('Event not found.', 404);
   }
 
-  const archivedEvent = await Event.exists({
-    _id: id,
-    $or: [{ deletedAt: { $ne: null } }, { archived: true }]
-  });
-
-  if (archivedEvent) {
+  if (existingEvent.deletedAt || existingEvent.archived) {
     throw new AppError('Event is archived.', 409);
+  }
+
+  if (!isSafeInventory(existingEvent.seatsAvailable)) {
+    throw new AppError('Event inventory is invalid.', 409);
   }
 
   throw new AppError('Seat inventory exceeds the safe integer limit.', 400);

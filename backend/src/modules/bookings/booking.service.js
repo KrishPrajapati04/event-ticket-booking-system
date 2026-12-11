@@ -4,6 +4,7 @@ import { AppError } from '../../errors/AppError.js';
 import Booking, { initializeBookingIndexes } from './booking.model.js';
 import { createBookingSchema } from './booking.validation.js';
 import Event, { initializeEventIndexes } from '../events/event.model.js';
+import { isSafeInventory, safeInventoryCondition } from '../events/inventory.js';
 
 const validateEventId = (id) => {
   if (!/^[a-f\d]{24}$/i.test(id)) {
@@ -87,14 +88,14 @@ export const createBooking = async (userId, eventId, input) => {
           deletedAt: null,
           archived: { $ne: true },
           dateTime: { $gt: new Date() },
-          seatsAvailable: { $gte: tickets }
+          ...safeInventoryCondition({ minimum: tickets })
         },
         { $inc: { seatsAvailable: -tickets } },
         { new: true, session, runValidators: true }
       );
 
       if (!event) {
-        const existingEvent = await Event.findById(eventId).session(session);
+        const existingEvent = await Event.findById(eventId).session(session).lean();
 
         if (!existingEvent) {
           throw new AppError('Event not found.', 404);
@@ -102,6 +103,10 @@ export const createBooking = async (userId, eventId, input) => {
 
         if (existingEvent.deletedAt || existingEvent.archived) {
           throw new AppError('Event is archived.', 409);
+        }
+
+        if (!isSafeInventory(existingEvent.seatsAvailable)) {
+          throw new AppError('Event inventory is invalid.', 409);
         }
 
         throw new AppError('Event has started or has insufficient seats.', 409);
@@ -188,7 +193,7 @@ export const cancelBooking = async (userId, bookingId) => {
         throw new AppError('Booking cannot be cancelled.', 409);
       }
 
-      const event = await Event.findById(booking.eventId).session(session);
+      const event = await Event.findById(booking.eventId).session(session).lean();
 
       if (!event) {
         throw new AppError('Event not found.', 404);
@@ -209,7 +214,7 @@ export const cancelBooking = async (userId, bookingId) => {
         throw new AppError('Booking cannot be cancelled.', 409);
       }
 
-      if (!Number.isSafeInteger(event.seatsAvailable) || event.seatsAvailable < 0 ||
+      if (!isSafeInventory(event.seatsAvailable) ||
           !Number.isSafeInteger(booking.tickets) || booking.tickets < 1) {
         throw new AppError('Seat inventory cannot be restored safely.', 409);
       }
@@ -219,7 +224,7 @@ export const cancelBooking = async (userId, bookingId) => {
         {
           _id: event._id,
           dateTime: { $gt: new Date() },
-          seatsAvailable: { $lte: maximumCurrentSeats }
+          ...safeInventoryCondition({ maximum: maximumCurrentSeats })
         },
         { $inc: { seatsAvailable: booking.tickets } },
         { new: true, session, runValidators: true }

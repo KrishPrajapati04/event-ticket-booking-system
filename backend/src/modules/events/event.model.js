@@ -38,8 +38,8 @@ const eventSchema = new mongoose.Schema(
       required: true,
       min: 0,
       validate: {
-        validator: Number.isInteger,
-        message: 'Seats available must be an integer.'
+        validator: Number.isSafeInteger,
+        message: 'Seats available must be a non-negative safe integer.'
       }
     },
     imageUrl: {

@@ -198,7 +198,7 @@ describe('POST /api/events/:id/add-seats', () => {
 
     const response = await addSeats(admin, event._id, 2);
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(409);
     expect((await events.findOne({ _id: event._id })).seatsAvailable).toBe(inventory);
   }, testTimeout);
 
