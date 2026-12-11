@@ -84,6 +84,8 @@ export const createBooking = async (userId, eventId, input) => {
       const event = await Event.findOneAndUpdate(
         {
           _id: eventId,
+          deletedAt: null,
+          archived: { $ne: true },
           dateTime: { $gt: new Date() },
           seatsAvailable: { $gte: tickets }
         },
@@ -96,6 +98,10 @@ export const createBooking = async (userId, eventId, input) => {
 
         if (!existingEvent) {
           throw new AppError('Event not found.', 404);
+        }
+
+        if (existingEvent.deletedAt || existingEvent.archived) {
+          throw new AppError('Event is archived.', 409);
         }
 
         throw new AppError('Event has started or has insufficient seats.', 409);

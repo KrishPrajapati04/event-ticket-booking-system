@@ -45,6 +45,14 @@ const eventSchema = new mongoose.Schema(
     imageUrl: {
       type: String,
       trim: true
+    },
+    deletedAt: {
+      type: Date,
+      default: null
+    },
+    archived: {
+      type: Boolean,
+      default: false
     }
   },
   { timestamps: true }
