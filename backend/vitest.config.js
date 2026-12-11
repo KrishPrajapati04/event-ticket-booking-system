@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.js'],
-    clearMocks: true
+    clearMocks: true,
+    fileParallelism: false
   }
 });

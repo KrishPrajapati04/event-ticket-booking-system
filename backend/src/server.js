@@ -4,6 +4,7 @@ import app from './app.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { initializeUserIndexes } from './modules/auth/user.model.js';
 import { validateJwtConfig } from './modules/auth/auth.service.js';
+import { initializeEventIndexes } from './modules/events/event.model.js';
 
 const port = process.env.PORT || 5000;
 const mongoUri = process.env.MONGODB_URI;
@@ -17,6 +18,7 @@ const startServer = async () => {
     validateJwtConfig();
     await connectDB(mongoUri, dbName);
     await initializeUserIndexes();
+    await initializeEventIndexes();
 
     server = app.listen(port, () => {
       console.log(`Server listening on port ${port}`);
