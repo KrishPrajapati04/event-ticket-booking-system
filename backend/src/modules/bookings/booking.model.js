@@ -5,8 +5,7 @@ const bookingSchema = new mongoose.Schema(
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
-      index: true
+      required: true
     },
     eventId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -53,6 +52,8 @@ const bookingSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+bookingSchema.index({ userId: 1, bookedAt: -1, _id: -1 });
 
 const Booking = mongoose.models.Booking || mongoose.model('Booking', bookingSchema);
 

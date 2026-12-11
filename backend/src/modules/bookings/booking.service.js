@@ -27,14 +27,35 @@ const priceInPaise = (price) => {
 
 const publicBooking = (booking) => ({
   id: booking._id.toString(),
-  userId: booking.userId.toString(),
-  eventId: booking.eventId.toString(),
+  userId: booking.userId._id
+    ? booking.userId._id.toString()
+    : booking.userId.toString(),
+  eventId: booking.eventId._id
+    ? booking.eventId._id.toString()
+    : booking.eventId.toString(),
   tickets: booking.tickets,
   ticketPriceAtBooking: booking.ticketPriceAtBooking,
   totalPrice: booking.totalPrice,
   status: booking.status,
   bookedAt: booking.bookedAt,
-  cancelledAt: booking.cancelledAt
+  cancelledAt: booking.cancelledAt,
+  ...(booking.populated('eventId')
+    ? {
+        event: {
+          id: booking.eventId._id.toString(),
+          eventCode: booking.eventId.eventCode,
+          name: booking.eventId.name,
+          venue: booking.eventId.venue,
+          category: booking.eventId.category,
+          dateTime: booking.eventId.dateTime,
+          ticketPrice: booking.eventId.ticketPrice,
+          seatsAvailable: booking.eventId.seatsAvailable,
+          ...(booking.eventId.imageUrl !== undefined
+            ? { imageUrl: booking.eventId.imageUrl }
+            : {})
+        }
+      }
+    : {})
 });
 
 export const createBooking = async (userId, eventId, input) => {
@@ -111,4 +132,21 @@ export const createBooking = async (userId, eventId, input) => {
   } finally {
     await session.endSession();
   }
+};
+
+export const listBookingsForUser = async (userId) => {
+  if (!mongoose.isValidObjectId(userId)) {
+    throw new AppError('Authentication required.', 401);
+  }
+
+  await initializeBookingIndexes();
+
+  const bookings = await Booking.find({ userId })
+    .populate({
+      path: 'eventId',
+      select: '_id eventCode name venue category dateTime ticketPrice seatsAvailable imageUrl'
+    })
+    .sort({ bookedAt: -1, _id: -1 });
+
+  return bookings.map(publicBooking);
 };
