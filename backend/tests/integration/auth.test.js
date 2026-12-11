@@ -5,6 +5,8 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { provisionAdmin } from '../../src/modules/admin/admin.service.js';
+import { acceptedPasswordCases, oversizedPasswordCases } from '../helpers/passwordFixtures.js';
 import {
   connectTestDB,
   disconnectTestDB,
@@ -115,6 +117,97 @@ describe('authentication API', () => {
       const duplicateResponse = await registerUser({ email });
 
       expect(duplicateResponse.status).toBe(409);
+    }, testTimeout);
+
+    it('creates exactly one USER when registrations race for the same normalized email', async () => {
+      const email = newEmail('concurrent-registration');
+      const passwords = ['FirstRegistration123!', 'SecondRegistration123!'];
+      const responses = await Promise.all([
+        registerUser({ email, password: passwords[0] }),
+        registerUser({ email: ` ${email.toUpperCase()} `, password: passwords[1] })
+      ]);
+
+      expect(responses.map(response => response.status).sort()).toEqual([201, 409]);
+      const accounts = await users.find({ email }).toArray();
+      expect(accounts).toHaveLength(1);
+      expect(accounts[0].role).toBe('USER');
+      const winner = responses.findIndex(response => response.status === 201);
+      expect(responses[winner].body.user.id).toBe(accounts[0]._id.toString());
+      expect(accounts[0].passwordHash).not.toBe(passwords[winner]);
+      expect(await bcrypt.compare(passwords[winner], accounts[0].passwordHash)).toBe(true);
+      expect(await bcrypt.compare(passwords[1 - winner], accounts[0].passwordHash)).toBe(false);
+    }, testTimeout);
+
+    it('keeps one account and the winning role and password when registration races with provisioning', async () => {
+      const email = newEmail('registration-provisioning-race');
+      const userPassword = 'UserRacePassword123!';
+      const adminPassword = 'AdminRacePassword123!';
+      const [registration, provisioning] = await Promise.allSettled([
+        registerUser({ email, password: userPassword }),
+        provisionAdmin({ name: 'Racing Admin', email: email.toUpperCase(), password: adminPassword })
+      ]);
+
+      expect(registration.status).toBe('fulfilled');
+      const response = registration.value;
+      expect([201, 409]).toContain(response.status);
+      const accounts = await users.find({ email }).toArray();
+      expect(accounts).toHaveLength(1);
+      const stored = accounts[0];
+      if (response.status === 201) {
+        expect(provisioning.status).toBe('rejected');
+        expect(provisioning.reason).toMatchObject({ statusCode: 409 });
+        expect(stored.role).toBe('USER');
+        expect(response.body.user.id).toBe(stored._id.toString());
+      } else {
+        expect(provisioning.status).toBe('fulfilled');
+        expect(provisioning.value).toMatchObject({ id: stored._id.toString(), role: 'ADMIN' });
+        expect(stored.role).toBe('ADMIN');
+      }
+      const winnerPassword = response.status === 201 ? userPassword : adminPassword;
+      const loserPassword = response.status === 201 ? adminPassword : userPassword;
+      expect(await bcrypt.compare(winnerPassword, stored.passwordHash)).toBe(true);
+      expect(await bcrypt.compare(loserPassword, stored.passwordHash)).toBe(false);
+    }, testTimeout);
+
+    it('never promotes an existing USER during concurrent registration and provisioning', async () => {
+      const email = newEmail('existing-user-race');
+      expect((await registerUser({ email })).status).toBe(201);
+      const before = await users.findOne({ email });
+      const [registration, provisioning] = await Promise.allSettled([
+        registerUser({ email: email.toUpperCase(), password: 'ReplacementUser123!' }),
+        provisionAdmin({ name: 'Attempted Admin', email, password: 'ReplacementAdmin123!' })
+      ]);
+
+      expect(registration.status).toBe('fulfilled');
+      expect(registration.value.status).toBe(409);
+      expect(provisioning.status).toBe('rejected');
+      expect(provisioning.reason).toMatchObject({ statusCode: 409 });
+      expect(await users.countDocuments({ email })).toBe(1);
+      expect(await users.findOne({ email })).toEqual(before);
+      expect(before.role).toBe('USER');
+      expect(await bcrypt.compare(validPassword, before.passwordHash)).toBe(true);
+    }, testTimeout);
+
+    it.each(acceptedPasswordCases)('accepts a %s password of exactly 72 UTF-8 bytes', async (_, password) => {
+      const email = newEmail(`password-limit-${randomUUID()}`);
+      expect(Buffer.byteLength(password, 'utf8')).toBe(72);
+
+      const response = await registerUser({ email, password });
+
+      expect(response.status).toBe(201);
+      const stored = await users.findOne({ email });
+      expect(stored.role).toBe('USER');
+      expect(stored.passwordHash).not.toBe(password);
+      expect(await bcrypt.compare(password, stored.passwordHash)).toBe(true);
+      expect((await request(app).post('/api/auth/login').send({ email, password })).status).toBe(200);
+    }, testTimeout);
+
+    it.each(oversizedPasswordCases)('rejects a %s password exceeding 72 UTF-8 bytes', async (_, password) => {
+      const email = newEmail(`password-too-long-${randomUUID()}`);
+      expect(Buffer.byteLength(password, 'utf8')).toBeGreaterThan(72);
+
+      expect((await registerUser({ email, password })).status).toBe(400);
+      expect(await users.countDocuments({ email })).toBe(0);
     }, testTimeout);
 
     it('rejects case-insensitive duplicate email addresses with HTTP 409', async () => {

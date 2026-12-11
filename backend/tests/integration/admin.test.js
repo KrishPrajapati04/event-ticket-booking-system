@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import User from '../../src/modules/auth/user.model.js';
 import { provisionAdmin } from '../../src/modules/admin/admin.service.js';
+import { acceptedPasswordCases, oversizedPasswordCases } from '../helpers/passwordFixtures.js';
 import {
   connectTestDB,
   disconnectTestDB,
@@ -84,6 +85,53 @@ describe('admin account provisioning', () => {
     expect(await bcrypt.compare(password, storedUser.passwordHash)).toBe(true);
   }, testTimeout);
 
+  it('creates one ADMIN when provisioning requests race for the same normalized email', async () => {
+    const email = newEmail('concurrent-admin');
+    const passwords = ['FirstAdminPassword123!', 'SecondAdminPassword123!'];
+    const attempts = await Promise.allSettled([
+      provisionAdmin({ name: 'First Admin', email, password: passwords[0] }),
+      provisionAdmin({ name: 'Second Admin', email: ` ${email.toUpperCase()} `, password: passwords[1] })
+    ]);
+
+    expect(attempts.map(attempt => attempt.status)).toEqual(['fulfilled', 'fulfilled']);
+    const results = attempts.map(attempt => attempt.value);
+    const accounts = await users.find({ email }).toArray();
+    expect(accounts).toHaveLength(1);
+    const stored = accounts[0];
+    expect(stored.role).toBe('ADMIN');
+    for (const result of results) {
+      expect(result).toEqual({
+        id: stored._id.toString(), name: stored.name, email, role: 'ADMIN'
+      });
+    }
+    const winner = stored.name === 'First Admin' ? 0 : 1;
+    expect(stored.passwordHash).not.toBe(passwords[winner]);
+    expect(await bcrypt.compare(passwords[winner], stored.passwordHash)).toBe(true);
+    expect(await bcrypt.compare(passwords[1 - winner], stored.passwordHash)).toBe(false);
+  }, testTimeout);
+
+  it.each(acceptedPasswordCases)('accepts a %s admin password of exactly 72 UTF-8 bytes', async (_, password) => {
+    const email = newEmail(`password-limit-${randomUUID()}`);
+    expect(Buffer.byteLength(password, 'utf8')).toBe(72);
+
+    const result = await provisionAdmin({ name: 'Password Limit Admin', email, password });
+
+    const stored = await users.findOne({ email });
+    expect(result.id).toBe(stored._id.toString());
+    expect(stored.role).toBe('ADMIN');
+    expect(stored.passwordHash).not.toBe(password);
+    expect(await bcrypt.compare(password, stored.passwordHash)).toBe(true);
+  }, testTimeout);
+
+  it.each(oversizedPasswordCases)('rejects a %s admin password exceeding 72 UTF-8 bytes', async (_, password) => {
+    const email = newEmail(`password-too-long-${randomUUID()}`);
+    expect(Buffer.byteLength(password, 'utf8')).toBeGreaterThan(72);
+
+    await expect(provisionAdmin({ name: 'Invalid Password Admin', email, password }))
+      .rejects.toMatchObject({ statusCode: 400 });
+    expect(await users.countDocuments({ email })).toBe(0);
+  }, testTimeout);
+
   it.each([
     {
       description: 'an invalid email',
@@ -114,15 +162,16 @@ describe('admin account provisioning', () => {
     });
   }, testTimeout);
 
-  it('is idempotent when provisioning an existing ADMIN', async () => {
+  it('preserves the original hash when repeatedly provisioning an ADMIN with a different password', async () => {
     const email = newEmail('existing-admin');
+    const originalPassword = 'OriginalAdminPassword123!';
     const input = {
       name: 'Existing Admin',
       email: email.toUpperCase(),
-      password: 'ExistingAdminPassword123!'
+      password: 'ReplacementAdminPassword123!'
     };
 
-    await createExistingUser({ email, role: 'ADMIN', password: input.password });
+    const { user, passwordHash } = await createExistingUser({ email, role: 'ADMIN', password: originalPassword });
 
     await provisionAdmin(input);
     await provisionAdmin(input);
@@ -131,6 +180,10 @@ describe('admin account provisioning', () => {
 
     expect(matchingUsers).toHaveLength(1);
     expect(matchingUsers[0].role).toBe('ADMIN');
+    expect(matchingUsers[0]._id).toEqual(user._id);
+    expect(matchingUsers[0].passwordHash).toBe(passwordHash);
+    expect(await bcrypt.compare(originalPassword, matchingUsers[0].passwordHash)).toBe(true);
+    expect(await bcrypt.compare(input.password, matchingUsers[0].passwordHash)).toBe(false);
   }, testTimeout);
 
   it('rejects an existing USER email without changing its role', async () => {
