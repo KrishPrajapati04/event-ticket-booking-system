@@ -17,6 +17,8 @@ const testRunId = randomUUID();
 const testJwtSecret = `event-list-integration-test-${randomUUID()}`;
 const createdEventCodes = new Set();
 const createdUserIds = new Set();
+const ownedEventCodePattern = /^(?:EVT|LIST)-[0-9a-f-]{36}-.+$/i;
+const ownedUserEmailPattern = /^event-(?:create|list)-[0-9a-f-]{36}-[0-9a-f-]{36}@example\.com$/i;
 
 process.env.JWT_SECRET = testJwtSecret;
 
@@ -77,42 +79,42 @@ const listEvents = (user) =>
     .get('/api/events')
     .set('Authorization', `Bearer ${tokenFor(user)}`);
 
+const cleanupOwnedFixtures = async () => {
+  const database = getTestDatabase();
+
+  await database.collection('events').deleteMany({
+    $or: [
+      { eventCode: { $in: [...createdEventCodes] } },
+      { eventCode: { $regex: ownedEventCodePattern } }
+    ]
+  });
+  await database.collection('users').deleteMany({
+    $or: [
+      { testRunId },
+      { email: { $regex: ownedUserEmailPattern } }
+    ]
+  });
+
+  createdEventCodes.clear();
+  createdUserIds.clear();
+};
+
 describe('GET /api/events', () => {
   beforeAll(async () => {
     testConnection = await connectTestDB();
     users = getTestDatabase().collection('users');
     await Event.init();
+    await cleanupOwnedFixtures();
   }, testTimeout);
 
   beforeEach(async () => {
-    const database = getTestDatabase();
-
-    if (createdEventCodes.size > 0) {
-      await database.collection('events').deleteMany({
-        eventCode: { $in: [...createdEventCodes] }
-      });
-      createdEventCodes.clear();
-    }
-
-    if (createdUserIds.size > 0) {
-      await database.collection('users').deleteMany({
-        _id: { $in: [...createdUserIds] }
-      });
-      createdUserIds.clear();
-    }
+    await cleanupOwnedFixtures();
   }, testTimeout);
 
   afterAll(async () => {
     try {
       if (testConnection?.readyState === 1) {
-        const database = getTestDatabase();
-
-        await database.collection('events').deleteMany({
-          eventCode: { $in: [...createdEventCodes] }
-        });
-        await database.collection('users').deleteMany({
-          _id: { $in: [...createdUserIds] }
-        });
+        await cleanupOwnedFixtures();
       }
     } finally {
       await disconnectTestDB();

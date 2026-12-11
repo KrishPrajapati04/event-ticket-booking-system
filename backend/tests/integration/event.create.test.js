@@ -16,6 +16,8 @@ const testRunId = randomUUID();
 const testJwtSecret = `event-create-integration-test-${randomUUID()}`;
 const validPasswordHash = 'test-only-password-hash';
 const createdEventCodes = new Set();
+const ownedEventCodePattern = /^(?:EVT|LIST)-[0-9a-f-]{36}-.+$/i;
+const ownedUserEmailPattern = /^event-(?:create|list)-[0-9a-f-]{36}-[0-9a-f-]{36}@example\.com$/i;
 
 process.env.JWT_SECRET = testJwtSecret;
 
@@ -74,22 +76,38 @@ const adminRequest = (user, event) =>
     .set('Authorization', `Bearer ${tokenFor(user)}`)
     .send(event);
 
+const cleanupOwnedFixtures = async () => {
+  const database = getTestDatabase();
+
+  await database.collection('events').deleteMany({
+    $or: [
+      { eventCode: { $in: [...createdEventCodes] } },
+      { eventCode: { $regex: ownedEventCodePattern } }
+    ]
+  });
+  await database.collection('users').deleteMany({
+    $or: [
+      { testRunId },
+      { email: { $regex: ownedUserEmailPattern } }
+    ]
+  });
+
+  createdEventCodes.clear();
+};
+
 describe('POST /api/events', () => {
   beforeAll(async () => {
     testConnection = await connectTestDB();
     const database = getTestDatabase();
     users = database.collection('users');
     events = database.collection('events');
+    await cleanupOwnedFixtures();
   }, testTimeout);
 
   afterAll(async () => {
     try {
       if (testConnection?.readyState === 1) {
-        const database = getTestDatabase();
-        await database.collection('events').deleteMany({
-          eventCode: { $in: [...createdEventCodes] }
-        });
-        await database.collection('users').deleteMany({ testRunId });
+        await cleanupOwnedFixtures();
       }
     } finally {
       await disconnectTestDB();

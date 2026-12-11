@@ -2,7 +2,7 @@ import { AppError } from '../../errors/AppError.js';
 import Event, { initializeEventIndexes } from './event.model.js';
 import { createEventSchema } from './event.validation.js';
 
-const publicEvent = (event) => {
+export const publicEvent = (event) => {
   const result = {
     id: event._id.toString(),
     eventCode: event.eventCode,
@@ -45,4 +45,12 @@ export const createEvent = async (input) => {
 
     throw error;
   }
+};
+
+export const listUpcomingEvents = async () => {
+  const events = await Event.find({ dateTime: { $gt: new Date() } }).sort({
+    dateTime: 1
+  });
+
+  return events.map(publicEvent);
 };

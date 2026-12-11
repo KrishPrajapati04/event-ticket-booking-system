@@ -50,6 +50,8 @@ const eventSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+eventSchema.index({ dateTime: 1 });
+
 const Event = mongoose.models.Event || mongoose.model('Event', eventSchema);
 
 export const initializeEventIndexes = () => Event.init();
