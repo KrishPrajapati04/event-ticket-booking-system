@@ -2,6 +2,8 @@ import 'dotenv/config';
 
 import app from './app.js';
 import { connectDB, disconnectDB } from './config/db.js';
+import { initializeUserIndexes } from './modules/auth/user.model.js';
+import { validateJwtConfig } from './modules/auth/auth.service.js';
 
 const port = process.env.PORT || 5000;
 const mongoUri = process.env.MONGODB_URI;
@@ -12,7 +14,9 @@ let isShuttingDown = false;
 
 const startServer = async () => {
   try {
+    validateJwtConfig();
     await connectDB(mongoUri, dbName);
+    await initializeUserIndexes();
 
     server = app.listen(port, () => {
       console.log(`Server listening on port ${port}`);
