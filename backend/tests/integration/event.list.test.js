@@ -11,14 +11,16 @@ import {
   disconnectTestDB,
   getTestDatabase
 } from '../helpers/testDb.js';
+import {
+  cleanupOwnedEventFixtures,
+  cleanupStaleEventFixtures,
+  createRelativeEventDates
+} from '../helpers/eventFixtures.js';
 
 const testTimeout = 30_000;
 const testRunId = randomUUID();
 const testJwtSecret = `event-list-integration-test-${randomUUID()}`;
 const createdEventCodes = new Set();
-const createdUserIds = new Set();
-const ownedEventCodePattern = /^(?:EVT|LIST)-[0-9a-f-]{36}-.+$/i;
-const ownedUserEmailPattern = /^event-(?:create|list)-[0-9a-f-]{36}-[0-9a-f-]{36}@example\.com$/i;
 
 process.env.JWT_SECRET = testJwtSecret;
 
@@ -27,12 +29,7 @@ const { default: app } = await import('../../src/app.js');
 let testConnection;
 let users;
 
-const dates = {
-  past: '2020-01-01T12:00:00.000Z',
-  early: '2030-01-01T12:00:00.000Z',
-  middle: '2030-02-01T12:00:00.000Z',
-  late: '2030-03-01T12:00:00.000Z'
-};
+const dates = createRelativeEventDates();
 
 const createTestUser = async (role) => {
   const user = {
@@ -47,7 +44,6 @@ const createTestUser = async (role) => {
   };
 
   await users.insertOne(user);
-  createdUserIds.add(user._id);
   return user;
 };
 
@@ -64,7 +60,7 @@ const createEventFixture = async (label, overrides = {}) => {
     name: `Listed Event ${label}`,
     venue: 'Listing Venue',
     category: 'CONCERT',
-    dateTime: new Date(dates.early),
+    dateTime: dates.early,
     ticketPrice: 25.5,
     seatsAvailable: 100,
     ...overrides
@@ -79,42 +75,28 @@ const listEvents = (user) =>
     .get('/api/events')
     .set('Authorization', `Bearer ${tokenFor(user)}`);
 
-const cleanupOwnedFixtures = async () => {
-  const database = getTestDatabase();
-
-  await database.collection('events').deleteMany({
-    $or: [
-      { eventCode: { $in: [...createdEventCodes] } },
-      { eventCode: { $regex: ownedEventCodePattern } }
-    ]
-  });
-  await database.collection('users').deleteMany({
-    $or: [
-      { testRunId },
-      { email: { $regex: ownedUserEmailPattern } }
-    ]
-  });
-
-  createdEventCodes.clear();
-  createdUserIds.clear();
-};
-
 describe('GET /api/events', () => {
   beforeAll(async () => {
     testConnection = await connectTestDB();
     users = getTestDatabase().collection('users');
     await Event.init();
-    await cleanupOwnedFixtures();
+    await cleanupStaleEventFixtures();
   }, testTimeout);
 
   beforeEach(async () => {
-    await cleanupOwnedFixtures();
+    await cleanupOwnedEventFixtures({
+      testRunId,
+      eventCodes: createdEventCodes
+    });
   }, testTimeout);
 
   afterAll(async () => {
     try {
       if (testConnection?.readyState === 1) {
-        await cleanupOwnedFixtures();
+        await cleanupOwnedEventFixtures({
+          testRunId,
+          eventCodes: createdEventCodes
+        });
       }
     } finally {
       await disconnectTestDB();
@@ -150,10 +132,10 @@ describe('GET /api/events', () => {
   it('returns only future events', async () => {
     const user = await createTestUser('USER');
     const pastEvent = await createEventFixture('past', {
-      dateTime: new Date(dates.past)
+      dateTime: dates.past
     });
     const futureEvent = await createEventFixture('future', {
-      dateTime: new Date(dates.early)
+      dateTime: dates.early
     });
 
     const response = await listEvents(user);
@@ -167,7 +149,7 @@ describe('GET /api/events', () => {
   it('keeps sold-out future events visible', async () => {
     const user = await createTestUser('USER');
     const soldOutEvent = await createEventFixture('sold-out', {
-      dateTime: new Date(dates.early),
+      dateTime: dates.early,
       seatsAvailable: 0
     });
 
@@ -186,13 +168,13 @@ describe('GET /api/events', () => {
   it('sorts events by dateTime ascending', async () => {
     const user = await createTestUser('USER');
     const lateEvent = await createEventFixture('late', {
-      dateTime: new Date(dates.late)
+      dateTime: dates.late
     });
     const earlyEvent = await createEventFixture('early', {
-      dateTime: new Date(dates.early)
+      dateTime: dates.early
     });
     const middleEvent = await createEventFixture('middle', {
-      dateTime: new Date(dates.middle)
+      dateTime: dates.middle
     });
 
     const response = await listEvents(user);
@@ -209,11 +191,11 @@ describe('GET /api/events', () => {
   it('returns event details and optional imageUrl', async () => {
     const user = await createTestUser('USER');
     const eventWithImage = await createEventFixture('with-image', {
-      dateTime: new Date(dates.early),
+      dateTime: dates.early,
       imageUrl: 'https://example.com/event.png'
     });
     const eventWithoutImage = await createEventFixture('without-image', {
-      dateTime: new Date(dates.middle)
+      dateTime: dates.middle
     });
 
     const response = await listEvents(user);

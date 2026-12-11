@@ -11,17 +11,18 @@ import {
   disconnectTestDB,
   getTestDatabase
 } from '../helpers/testDb.js';
+import {
+  cleanupOwnedEventFixtures,
+  cleanupStaleEventFixtures,
+  createRelativeEventDates
+} from '../helpers/eventFixtures.js';
 
 const testTimeout = 30_000;
 const testRunId = randomUUID();
 const testJwtSecret = `event-manage-integration-test-${randomUUID()}`;
 const createdEventIds = new Set();
 const createdEventCodes = new Set();
-const ownedEventCodePattern = new RegExp(`^MANAGE-${testRunId}-.+$`, 'i');
-const ownedUserEmailPattern = new RegExp(
-  `^event-manage-${testRunId}-[0-9a-f-]{36}@example\\.com$`,
-  'i'
-);
+const dates = createRelativeEventDates();
 
 process.env.JWT_SECRET = testJwtSecret;
 
@@ -59,7 +60,7 @@ const createEventFixture = async (label, overrides = {}) => {
     name: `Manage Event ${label}`,
     venue: 'Manage Venue',
     category: 'CONCERT',
-    dateTime: new Date('2030-06-01T12:00:00.000Z'),
+    dateTime: dates.middle,
     ticketPrice: 25.5,
     seatsAvailable: 100,
     ...overrides
@@ -82,43 +83,30 @@ const deleteEvent = (user, eventId) =>
     .delete(`/api/events/${eventId}`)
     .set('Authorization', `Bearer ${tokenFor(user)}`);
 
-const cleanupOwnedFixtures = async () => {
-  const database = getTestDatabase();
-
-  await database.collection('events').deleteMany({
-    $or: [
-      { _id: { $in: [...createdEventIds] } },
-      { eventCode: { $in: [...createdEventCodes] } },
-      { eventCode: { $regex: ownedEventCodePattern } }
-    ]
-  });
-  await database.collection('users').deleteMany({
-    $or: [
-      { testRunId },
-      { email: { $regex: ownedUserEmailPattern } }
-    ]
-  });
-
-  createdEventIds.clear();
-  createdEventCodes.clear();
-};
-
 describe('event management', () => {
   beforeAll(async () => {
     testConnection = await connectTestDB();
     users = getTestDatabase().collection('users');
     await Event.init();
-    await cleanupOwnedFixtures();
+    await cleanupStaleEventFixtures();
   }, testTimeout);
 
   beforeEach(async () => {
-    await cleanupOwnedFixtures();
+    await cleanupOwnedEventFixtures({
+      testRunId,
+      eventIds: createdEventIds,
+      eventCodes: createdEventCodes
+    });
   }, testTimeout);
 
   afterAll(async () => {
     try {
       if (testConnection?.readyState === 1) {
-        await cleanupOwnedFixtures();
+        await cleanupOwnedEventFixtures({
+          testRunId,
+          eventIds: createdEventIds,
+          eventCodes: createdEventCodes
+        });
       }
     } finally {
       await disconnectTestDB();
@@ -129,7 +117,7 @@ describe('event management', () => {
     it('updates an event as an admin and persists the changes', async () => {
       const admin = await createTestUser('ADMIN');
       const event = await createEventFixture('successful');
-      const dateTime = '2030-07-01T12:00:00.000Z';
+      const dateTime = dates.later.toISOString();
 
       const response = await updateEvent(admin, event._id, {
         name: 'Updated Event',

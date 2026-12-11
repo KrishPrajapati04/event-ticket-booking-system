@@ -11,17 +11,18 @@ import {
   disconnectTestDB,
   getTestDatabase
 } from '../helpers/testDb.js';
+import {
+  cleanupOwnedEventFixtures,
+  cleanupStaleEventFixtures,
+  createRelativeEventDates
+} from '../helpers/eventFixtures.js';
 
 const testTimeout = 30_000;
 const testRunId = randomUUID();
 const testJwtSecret = `event-search-integration-test-${randomUUID()}`;
 const createdEventIds = new Set();
 const createdEventCodes = new Set();
-const ownedEventCodePattern = new RegExp(`^SEARCH-${testRunId}-.+$`, 'i');
-const ownedUserEmailPattern = new RegExp(
-  `^event-search-${testRunId}-[0-9a-f-]{36}@example\\.com$`,
-  'i'
-);
+const dates = createRelativeEventDates();
 
 process.env.JWT_SECRET = testJwtSecret;
 
@@ -29,13 +30,6 @@ const { default: app } = await import('../../src/app.js');
 
 let testConnection;
 let users;
-
-const dates = {
-  past: '2020-01-01T12:00:00.000Z',
-  early: '2030-01-01T12:00:00.000Z',
-  middle: '2030-02-01T12:00:00.000Z',
-  late: '2030-03-01T12:00:00.000Z'
-};
 
 const createTestUser = async (role = 'USER') => {
   const user = {
@@ -66,7 +60,7 @@ const createEventFixture = async (label, overrides = {}) => {
     name: `Search Event ${label}`,
     venue: 'Search Venue',
     category: 'CONCERT',
-    dateTime: new Date(dates.early),
+    dateTime: dates.early,
     ticketPrice: 25.5,
     seatsAvailable: 100,
     ...overrides
@@ -83,27 +77,6 @@ const searchEvents = (user, query = {}) =>
     .set('Authorization', `Bearer ${tokenFor(user)}`)
     .query(query);
 
-const cleanupOwnedFixtures = async () => {
-  const database = getTestDatabase();
-
-  await database.collection('events').deleteMany({
-    $or: [
-      { _id: { $in: [...createdEventIds] } },
-      { eventCode: { $in: [...createdEventCodes] } },
-      { eventCode: { $regex: ownedEventCodePattern } }
-    ]
-  });
-  await database.collection('users').deleteMany({
-    $or: [
-      { testRunId },
-      { email: { $regex: ownedUserEmailPattern } }
-    ]
-  });
-
-  createdEventIds.clear();
-  createdEventCodes.clear();
-};
-
 const eventCodes = (response) =>
   response.body.events.map((event) => event.eventCode);
 
@@ -112,17 +85,25 @@ describe('GET /api/events/search', () => {
     testConnection = await connectTestDB();
     users = getTestDatabase().collection('users');
     await Event.init();
-    await cleanupOwnedFixtures();
+    await cleanupStaleEventFixtures();
   }, testTimeout);
 
   beforeEach(async () => {
-    await cleanupOwnedFixtures();
+    await cleanupOwnedEventFixtures({
+      testRunId,
+      eventIds: createdEventIds,
+      eventCodes: createdEventCodes
+    });
   }, testTimeout);
 
   afterAll(async () => {
     try {
       if (testConnection?.readyState === 1) {
-        await cleanupOwnedFixtures();
+        await cleanupOwnedEventFixtures({
+          testRunId,
+          eventIds: createdEventIds,
+          eventCodes: createdEventCodes
+        });
       }
     } finally {
       await disconnectTestDB();
@@ -193,24 +174,24 @@ describe('GET /api/events/search', () => {
   it('applies inclusive date bounds, including individual bounds', async () => {
     const user = await createTestUser();
     const earlyEvent = await createEventFixture('date-early', {
-      dateTime: new Date(dates.early)
+      dateTime: dates.early
     });
     const middleEvent = await createEventFixture('date-middle', {
-      dateTime: new Date(dates.middle)
+      dateTime: dates.middle
     });
     const lateEvent = await createEventFixture('date-late', {
-      dateTime: new Date(dates.late)
+      dateTime: dates.late
     });
 
     const startOnlyResponse = await searchEvents(user, {
-      startDate: dates.middle
+      startDate: dates.middle.toISOString()
     });
     const endOnlyResponse = await searchEvents(user, {
-      endDate: dates.middle
+      endDate: dates.middle.toISOString()
     });
     const boundedResponse = await searchEvents(user, {
-      startDate: dates.middle,
-      endDate: dates.late
+      startDate: dates.middle.toISOString(),
+      endDate: dates.late.toISOString()
     });
 
     expect(eventCodes(startOnlyResponse)).toEqual([
@@ -266,14 +247,14 @@ describe('GET /api/events/search', () => {
       name: 'Jazz Under Stars',
       venue: 'Open Air Hall',
       category: 'MUSIC',
-      dateTime: new Date(dates.middle),
+      dateTime: dates.middle,
       ticketPrice: 40
     });
     const nameOnlyEvent = await createEventFixture('combined-name-only', {
       name: 'Jazz Under Stars',
       venue: 'Different Venue',
       category: 'MUSIC',
-      dateTime: new Date(dates.middle),
+      dateTime: dates.middle,
       ticketPrice: 40
     });
 
@@ -281,8 +262,8 @@ describe('GET /api/events/search', () => {
       name: 'jazz',
       venue: 'hall',
       category: 'music',
-      startDate: dates.early,
-      endDate: dates.late,
+      startDate: dates.early.toISOString(),
+      endDate: dates.late.toISOString(),
       minPrice: '40',
       maxPrice: '40'
     });
@@ -294,13 +275,13 @@ describe('GET /api/events/search', () => {
   it('returns all upcoming events when filters are empty', async () => {
     const user = await createTestUser();
     const pastEvent = await createEventFixture('empty-past', {
-      dateTime: new Date(dates.past)
+      dateTime: dates.past
     });
     const earlyEvent = await createEventFixture('empty-early', {
-      dateTime: new Date(dates.early)
+      dateTime: dates.early
     });
     const lateEvent = await createEventFixture('empty-late', {
-      dateTime: new Date(dates.late)
+      dateTime: dates.late
     });
 
     const response = await searchEvents(user, {});
@@ -323,11 +304,11 @@ describe('GET /api/events/search', () => {
   it('excludes past events but includes sold-out upcoming events', async () => {
     const user = await createTestUser();
     const pastEvent = await createEventFixture('visibility-past', {
-      dateTime: new Date(dates.past),
+      dateTime: dates.past,
       seatsAvailable: 50
     });
     const soldOutEvent = await createEventFixture('visibility-sold-out', {
-      dateTime: new Date(dates.middle),
+      dateTime: dates.middle,
       seatsAvailable: 0
     });
 
@@ -340,13 +321,13 @@ describe('GET /api/events/search', () => {
   it('sorts matching events by dateTime ascending', async () => {
     const user = await createTestUser();
     const lateEvent = await createEventFixture('sort-late', {
-      dateTime: new Date(dates.late)
+      dateTime: dates.late
     });
     const earlyEvent = await createEventFixture('sort-early', {
-      dateTime: new Date(dates.early)
+      dateTime: dates.early
     });
     const middleEvent = await createEventFixture('sort-middle', {
-      dateTime: new Date(dates.middle)
+      dateTime: dates.middle
     });
 
     const response = await searchEvents(user);
@@ -365,7 +346,10 @@ describe('GET /api/events/search', () => {
     { description: 'an invalid maximum price', query: { maxPrice: 'not-a-price' } },
     {
       description: 'a reversed date range',
-      query: { startDate: dates.late, endDate: dates.early }
+      query: {
+        startDate: dates.late.toISOString(),
+        endDate: dates.early.toISOString()
+      }
     },
     {
       description: 'a reversed price range',
@@ -401,7 +385,7 @@ describe('GET /api/events/search', () => {
       name: 'Complete Search Event',
       venue: 'Complete Venue',
       category: 'THEATRE',
-      dateTime: new Date(dates.middle),
+      dateTime: dates.middle,
       ticketPrice: 45.75,
       seatsAvailable: 12,
       imageUrl: 'https://example.com/search-event.png'

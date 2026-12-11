@@ -11,17 +11,18 @@ import {
   disconnectTestDB,
   getTestDatabase
 } from '../helpers/testDb.js';
+import {
+  cleanupOwnedEventFixtures,
+  cleanupStaleEventFixtures,
+  createRelativeEventDates
+} from '../helpers/eventFixtures.js';
 
 const testTimeout = 30_000;
 const testRunId = randomUUID();
 const testJwtSecret = `event-seats-integration-test-${randomUUID()}`;
 const createdEventIds = new Set();
 const createdEventCodes = new Set();
-const ownedEventCodePattern = new RegExp(`^SEATS-${testRunId}-.+$`, 'i');
-const ownedUserEmailPattern = new RegExp(
-  `^event-seats-${testRunId}-[0-9a-f-]{36}@example\\.com$`,
-  'i'
-);
+const dates = createRelativeEventDates();
 
 process.env.JWT_SECRET = testJwtSecret;
 
@@ -59,7 +60,7 @@ const createEventFixture = async (label, seatsAvailable = 10) => {
     name: `Seats Event ${label}`,
     venue: 'Seats Venue',
     category: 'CONCERT',
-    dateTime: new Date('2030-06-01T12:00:00.000Z'),
+    dateTime: dates.middle,
     ticketPrice: 25.5,
     seatsAvailable
   });
@@ -76,43 +77,30 @@ const addSeats = (user, eventId, seats) =>
     .set('Authorization', `Bearer ${tokenFor(user)}`)
     .send({ seats });
 
-const cleanupOwnedFixtures = async () => {
-  const database = getTestDatabase();
-
-  await database.collection('events').deleteMany({
-    $or: [
-      { _id: { $in: [...createdEventIds] } },
-      { eventCode: { $in: [...createdEventCodes] } },
-      { eventCode: { $regex: ownedEventCodePattern } }
-    ]
-  });
-  await database.collection('users').deleteMany({
-    $or: [
-      { testRunId },
-      { email: { $regex: ownedUserEmailPattern } }
-    ]
-  });
-
-  createdEventIds.clear();
-  createdEventCodes.clear();
-};
-
 describe('POST /api/events/:id/add-seats', () => {
   beforeAll(async () => {
     testConnection = await connectTestDB();
     users = getTestDatabase().collection('users');
     await Event.init();
-    await cleanupOwnedFixtures();
+    await cleanupStaleEventFixtures();
   }, testTimeout);
 
   beforeEach(async () => {
-    await cleanupOwnedFixtures();
+    await cleanupOwnedEventFixtures({
+      testRunId,
+      eventIds: createdEventIds,
+      eventCodes: createdEventCodes
+    });
   }, testTimeout);
 
   afterAll(async () => {
     try {
       if (testConnection?.readyState === 1) {
-        await cleanupOwnedFixtures();
+        await cleanupOwnedEventFixtures({
+          testRunId,
+          eventIds: createdEventIds,
+          eventCodes: createdEventCodes
+        });
       }
     } finally {
       await disconnectTestDB();
