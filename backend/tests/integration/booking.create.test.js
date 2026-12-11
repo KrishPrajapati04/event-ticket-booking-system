@@ -5,6 +5,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import Event from '../../src/modules/events/event.model.js';
+import { malformedInventoryCases, setInventoryFixture } from '../helpers/inventoryFixtures.js';
 import { cleanupOwnedEventFixtures, createRelativeEventDates } from '../helpers/eventFixtures.js';
 import { connectTestDB, disconnectTestDB, getTestDatabase } from '../helpers/testDb.js';
 
@@ -130,18 +131,96 @@ describe('POST /api/events/:id/book', { timeout: 30_000 }, () => {
 
   it.each([
     ['fractional', 1.5],
-    ['unsafe integer', Number.MAX_SAFE_INTEGER + 1]
+    ['unsafe integer', Number.MAX_SAFE_INTEGER + 1],
+    ...malformedInventoryCases
   ])('rejects booking against persisted %s inventory without changing records', async (_, inventory) => {
     const event = await createEvent();
     const userId = await createUser();
     const rawEvents = getTestDatabase().collection('events');
-    await rawEvents.updateOne({ _id: event._id }, { $set: { seatsAvailable: inventory } });
+    const before = await setInventoryFixture(event._id, inventory);
 
     const response = await book(event.id, { tickets: 1 }, userId);
 
     expect(response.status).toBe(409);
-    expect((await rawEvents.findOne({ _id: event._id })).seatsAvailable).toBe(inventory);
+    expect(await rawEvents.findOne({ _id: event._id })).toEqual(before);
     expect(await bookings.countDocuments({ eventId: event._id, userId })).toBe(0);
+    expect(await bookings.countDocuments({ eventId: event._id })).toBe(0);
+  });
+
+  it.each([
+    ['negative', -1],
+    ['fractional paise', 1.001],
+    ['not a number', Number.NaN],
+    ['infinite', Number.POSITIVE_INFINITY],
+    ['nonnumeric', 'not-a-price'],
+    ['null', null],
+    ['unsafe in paise', 100_000_000_000_000]
+  ])('rejects a persisted %s ticket price and rolls back seat deduction', async (_, ticketPrice) => {
+    const event = await createEvent();
+    const userId = await createUser();
+    const events = getTestDatabase().collection('events');
+    await events.updateOne({ _id: event._id }, { $set: { ticketPrice } });
+    const before = await events.findOne({ _id: event._id });
+
+    const response = await book(event.id, { tickets: 1 }, userId);
+
+    expect(response.status).toBe(409);
+    expect(await events.findOne({ _id: event._id })).toEqual(before);
+    await expectInventory(event, 5, 0);
+  });
+
+  it('rejects an overflowing total when the unit price in paise is safe', async () => {
+    const ticketPrice = 50_000_000_000_000;
+    const event = await createEvent({ ticketPrice });
+    const userId = await createUser();
+    const events = getTestDatabase().collection('events');
+    const before = await events.findOne({ _id: event._id });
+    expect(Number.isSafeInteger(ticketPrice * 100)).toBe(true);
+    expect(Number.isSafeInteger(ticketPrice * 100 * 2)).toBe(false);
+
+    expect((await book(event.id, { tickets: 2 }, userId)).status).toBe(400);
+    expect(await events.findOne({ _id: event._id })).toEqual(before);
+    await expectInventory(event, 5, 0);
+  });
+
+  it('retries a transient failure after writing a booking and commits exactly once', async () => {
+    const event = await createEvent();
+    const userId = await createUser();
+    const driver = mongoose.mongo.Collection.prototype;
+    let transactionalWrites = 0;
+    let injectedFailures = 0;
+    const spies = ['insertOne', 'insertMany'].map(method => {
+      const insert = driver[method];
+      return vi.spyOn(driver, method).mockImplementation(async function (docs, options) {
+        const result = await insert.call(this, docs, options);
+        const batch = Array.isArray(docs) ? docs : [docs];
+        if (this.namespace === bookings.namespace && batch.some(doc => event._id.equals(doc.eventId))) {
+          expect(options?.session?.inTransaction()).toBe(true);
+          transactionalWrites++;
+          if (injectedFailures === 0) {
+            injectedFailures++;
+            const error = new mongoose.mongo.MongoServerError({
+              message: 'Test-only transient booking failure', code: 112
+            });
+            error.addErrorLabel('TransientTransactionError');
+            throw error;
+          }
+        }
+        return result;
+      });
+    });
+    try {
+      const response = await book(event.id, { tickets: 2 }, userId);
+      expect(response.status).toBe(201);
+      expect(injectedFailures).toBe(1);
+      expect(transactionalWrites).toBe(2);
+      const stored = await bookings.findOne({ eventId: event._id, userId });
+      expect(stored).toMatchObject({ tickets: 2, status: 'CONFIRMED', totalPrice: 0.2 });
+      expect(response.body.booking.id).toBe(stored._id.toString());
+      await expectInventory(event, 3, 1);
+    } finally {
+      spies.forEach(spy => spy.mockRestore());
+    }
   });
 
   it.each([
