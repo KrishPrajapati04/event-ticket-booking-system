@@ -99,13 +99,14 @@ describe('POST /api/events', () => {
   it('creates an event as an admin and persists it in MongoDB', async () => {
     const admin = await createTestUser('ADMIN');
     const event = validEvent('successful');
+    const normalizedEventCode = event.eventCode.toUpperCase();
 
     const response = await adminRequest(admin, event);
 
     expect(response.status).toBe(201);
     expect(response.body).toHaveProperty('event');
     expect(response.body.event).toMatchObject({
-      eventCode: event.eventCode,
+      eventCode: normalizedEventCode,
       name: event.name,
       venue: event.venue,
       category: event.category,
@@ -113,11 +114,11 @@ describe('POST /api/events', () => {
       seatsAvailable: event.seatsAvailable
     });
 
-    const storedEvent = await events.findOne({ eventCode: event.eventCode });
+    const storedEvent = await events.findOne({ eventCode: normalizedEventCode });
 
     expect(storedEvent).not.toBeNull();
     expect(storedEvent).toMatchObject({
-      eventCode: event.eventCode,
+      eventCode: normalizedEventCode,
       name: event.name,
       venue: event.venue,
       category: event.category,
