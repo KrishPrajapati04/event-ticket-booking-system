@@ -9,7 +9,13 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.js'],
-      reporter: ['text', 'html', 'json-summary', 'lcov']
+      reporter: ['text', 'html', 'json-summary', 'lcov'],
+      thresholds: {
+        statements: 86,
+        branches: 84,
+        functions: 87,
+        lines: 86
+      }
     }
   }
 });
