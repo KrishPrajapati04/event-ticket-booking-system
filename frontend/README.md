@@ -7,7 +7,9 @@ npm ci
 npm run dev
 ```
 
-Configure `VITE_API_BASE_URL` in a local `.env` using `.env.example` as a guide. It defaults to `http://localhost:5000/api`, matching the backend route prefix. Vite environment variables are public browser configuration; never store secrets in them. Restart the dev server after changing environment variables. The shell does not make API requests yet.
+Configure `VITE_API_BASE_URL` in a local `.env` using `.env.example` as a guide. It defaults to `http://localhost:5000/api`, matching the backend route prefix. Vite environment variables are public browser configuration; never store secrets in them. Restart the dev server after changing environment variables.
+
+Authentication is available at `/login` and `/register`. The Fetch client uses the existing backend contracts. A successful login stores only the token and public user in `sessionStorage`, scoped to the browser tab; passwords are never persisted. Logout and authenticated 401 responses clear the session. Failed login attempts do not invalidate an existing session. Registration returns to login without signing in automatically.
 
 ```sh
 npm run build
@@ -20,11 +22,12 @@ npm run test:watch
 - `src/app/`: application routes and entry-level tests.
 - `src/components/`: shared layout and reusable UI.
 - `src/features/`: feature pages and their future components and tests.
+- `src/lib/`: shared Fetch client and session persistence.
 - `src/config/`: public runtime configuration.
 - `src/styles/`: shared design tokens and responsive base styles.
 - `src/test/`: Testing Library setup and cleanup.
 
-Vitest uses jsdom and jest-dom. Follow Red-Green-Refactor for each new behavior. The initial shell tests do not connect to the backend or a database.
+Vitest uses jsdom and jest-dom. Follow Red-Green-Refactor for each new behavior. Authentication requests are mocked in tests; no frontend tests connect to the backend or a database.
 
 jsdom 26 is selected for Node.js 22.17.1 compatibility. ESLint 9 is used because the registry returned a missing dependency tarball for ESLint 10 during setup; ESLint 9 emits a support deprecation notice on installation. The installed versions passed lint, tests, and the production build.
 

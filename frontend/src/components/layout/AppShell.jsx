@@ -1,7 +1,19 @@
 import { Ticket } from 'lucide-react';
-import { Link, NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+
+import { useAuth } from '../../features/auth/context/useAuth.js';
 
 export default function AppShell() {
+  const { user, logout } = useAuth();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const isAuthPage = pathname === '/login' || pathname === '/register';
+
+  function handleLogout() {
+    logout();
+    navigate('/login');
+  }
+
   return (
     <div className="flex min-h-dvh flex-col">
       <a className="skip-link" href="#main-content">Skip to content</a>
@@ -11,7 +23,7 @@ export default function AppShell() {
             <Ticket aria-hidden="true" className="size-6 text-accent" strokeWidth={1.8} />
             <span className="font-display text-2xl font-bold tracking-tight">Eventra<span className="text-accent">.</span></span>
           </Link>
-          <nav aria-label="Main navigation">
+          <nav aria-label="Main navigation" className="flex items-center gap-5 sm:gap-8">
             <NavLink
               to="/"
               end
@@ -19,6 +31,18 @@ export default function AppShell() {
             >
               Explore
             </NavLink>
+            {user ? (
+              <>
+                <span className="hidden max-w-40 truncate text-sm text-muted sm:inline">{user.name}</span>
+                <button type="button" onClick={handleLogout} className="min-h-11 text-sm font-medium transition-colors hover:text-accent-strong">
+                  Log out
+                </button>
+              </>
+            ) : !isAuthPage && (
+              <Link to="/login" className="inline-flex min-h-11 items-center text-sm font-medium transition-colors hover:text-accent-strong">
+                Sign in
+              </Link>
+            )}
           </nav>
         </div>
       </header>
