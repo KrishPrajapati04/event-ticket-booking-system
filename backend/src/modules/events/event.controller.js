@@ -2,6 +2,7 @@ import {
   createEvent,
   addSeatsToEvent,
   deleteEvent,
+  getUpcomingEventById,
   listUpcomingEvents,
   searchUpcomingEvents,
   updateEvent
@@ -20,6 +21,15 @@ export const list = async (req, res, next) => {
   try {
     const events = await listUpcomingEvents();
     res.status(200).json({ events });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getById = async (req, res, next) => {
+  try {
+    const event = await getUpcomingEventById(req.params.id);
+    res.status(200).json({ event });
   } catch (error) {
     next(error);
   }

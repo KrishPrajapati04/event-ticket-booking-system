@@ -60,6 +60,23 @@ export const listUpcomingEvents = async () => {
   return findUpcomingEvents();
 };
 
+export const getUpcomingEventById = async (id) => {
+  validateEventId(id);
+
+  const event = await Event.findOne({
+    _id: id,
+    dateTime: { $gt: new Date() },
+    deletedAt: null,
+    archived: { $ne: true }
+  });
+
+  if (!event) {
+    throw new AppError('Event not found.', 404);
+  }
+
+  return publicEvent(event);
+};
+
 const findUpcomingEvents = async (filters = []) => {
   const events = await Event.find({
     $and: [
@@ -142,7 +159,7 @@ export const searchUpcomingEvents = async (input) => {
 };
 
 const validateEventId = (id) => {
-  if (!mongoose.isValidObjectId(id)) {
+  if (typeof id !== 'string' || !/^[a-f\d]{24}$/.test(id) || !mongoose.isValidObjectId(id)) {
     throw new AppError('Invalid event ID.', 400);
   }
 };
