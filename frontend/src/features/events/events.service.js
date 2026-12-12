@@ -42,6 +42,24 @@ export async function saveEvent(eventId, fields) {
   return result.event;
 }
 
+export async function deleteEvent(eventId) {
+  await apiRequest(`/events/${encodeURIComponent(eventId)}`, { method: 'DELETE' });
+  invalidateEventInventory();
+}
+
+export async function addEventSeats(eventId, seats) {
+  const result = await apiRequest(`/events/${encodeURIComponent(eventId)}/add-seats`, {
+    method: 'POST', body: { seats }
+  });
+  if (result?.event?.id !== eventId || !Number.isSafeInteger(result.event.seatsAvailable) || result.event.seatsAvailable < 0) {
+    const error = new Error('The result could not be verified.');
+    error.uncertain = true;
+    throw error;
+  }
+  invalidateEventInventory();
+  return result.event;
+}
+
 export async function bookEvent(eventId, tickets) {
   const result = await apiRequest(`/events/${encodeURIComponent(eventId)}/book`, {
     method: 'POST',

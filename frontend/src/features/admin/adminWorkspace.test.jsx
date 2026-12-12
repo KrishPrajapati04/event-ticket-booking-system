@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../../app/App.jsx';
 import { saveSession } from '../../lib/auth/session.js';
+import { eventDate } from '../events/eventFormatting.js';
 
 const events = [
   { id: '507f1f77bcf86cd799439011', eventCode: 'BLUE-001', name: 'Blue Hour Live', category: 'CONCERT', venue: 'Bengaluru Arena', dateTime: '2035-08-19T14:00:00.000Z', ticketPrice: 1299, seatsAvailable: 15 },
@@ -23,7 +24,7 @@ function fillCreateForm() {
 
 beforeEach(() => {
   sessionStorage.clear();
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ events })));
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(url => Promise.resolve(Response.json(url.endsWith(`/events/${events[0].id}`) ? { event: events[0] } : { events }))));
 });
 
 afterEach(() => {
@@ -67,7 +68,111 @@ describe('Eventra admin workspace', () => {
     fireEvent.click(firstEventRow.getByText('Manage'));
     expect(firstEventRow.getByRole('link', { name: 'View Details' })).toBeVisible();
     expect(firstEventRow.getByRole('link', { name: 'Edit Event' })).toHaveAttribute('href', `/admin/events/${events[0].id}/edit`);
-    expect(firstEventRow.getByText(/Add Seats · Coming soon/)).toHaveAttribute('aria-disabled', 'true');
+    expect(firstEventRow.getByRole('button', { name: 'Add Seats' })).toBeVisible();
+  });
+
+  it('adds seats once, validates the quantity and refreshes the event list', async () => {
+    let complete;
+    const pending = new Promise(resolve => { complete = resolve; });
+    let latest = events;
+    fetch.mockImplementation((url, options) => {
+      if (options.method === 'POST') return pending;
+      if (url.endsWith(`/events/${events[0].id}`)) return Promise.resolve(Response.json({ event: latest[0] }));
+      return Promise.resolve(Response.json({ events: latest }));
+    });
+    renderAdmin('/admin/events');
+    const row = within(await screen.findByRole('row', { name: /Blue Hour Live/ }));
+    fireEvent.click(row.getByText('Manage'));
+    fireEvent.click(row.getByRole('button', { name: 'Add Seats' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Add seats' }));
+    const input = await dialog.findByLabelText('Additional Seats');
+    const confirm = dialog.getByRole('button', { name: 'Confirm add seats' });
+    for (const value of ['0', '-1', '1.5', '9007199254740992']) {
+      fireEvent.change(input, { target: { value } });
+      expect(confirm).toBeDisabled();
+    }
+    fireEvent.change(input, { target: { value: '3' } });
+    expect(dialog.getByText('Estimated availability: 18 seats')).toBeVisible();
+    fireEvent.click(confirm); fireEvent.click(confirm);
+    expect(fetch.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1);
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ seats: 3 });
+    latest = [{ ...events[0], seatsAvailable: 18 }, events[1]];
+    complete(Response.json({ event: latest[0] }));
+    expect(await screen.findByText('Seats added successfully.')).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('row', { name: /Blue Hour Live/ })).toHaveTextContent('18'));
+  });
+
+  it('keeps an event visible after a deletion conflict and removes it after confirmed success', async () => {
+    let latest = events;
+    let conflict = true;
+    fetch.mockImplementation((url, options) => {
+      if (options.method === 'DELETE') {
+        if (conflict) return Promise.resolve(Response.json({ message: 'Confirmed bookings exist' }, { status: 409 }));
+        latest = [events[1]];
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url.endsWith(`/events/${events[0].id}`)) return Promise.resolve(Response.json({ event: events[0] }));
+      return Promise.resolve(Response.json({ events: latest }));
+    });
+    renderAdmin('/admin/events');
+    const row = within(await screen.findByRole('row', { name: /Blue Hour Live/ }));
+    fireEvent.click(row.getByText('Manage')); fireEvent.click(row.getByRole('button', { name: 'Delete Event' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Delete event?' }));
+    expect(dialog.getByText('Blue Hour Live')).toBeVisible();
+    await dialog.findByText(/Current availability: 15 seats/);
+    fireEvent.click(dialog.getByRole('button', { name: 'Confirm deletion' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('confirmed bookings');
+    expect(screen.getByRole('row', { name: /Blue Hour Live/ })).toBeVisible();
+    conflict = false;
+    fireEvent.click(dialog.getByRole('button', { name: 'Confirm deletion' }));
+    await waitFor(() => expect(screen.queryByRole('row', { name: /Blue Hour Live/ })).not.toBeInTheDocument());
+    expect(screen.getByText('Event removed from upcoming events.')).toBeVisible();
+  });
+
+  it('requires reconciliation after an uncertain seat mutation', async () => {
+    fetch.mockImplementation((url, options) => options.method === 'POST' ? Promise.reject(new TypeError('network')) : Promise.resolve(Response.json(url.endsWith(`/events/${events[0].id}`) ? { event: events[0] } : { events })));
+    renderAdmin('/admin/events');
+    const row = within(await screen.findByRole('row', { name: /Blue Hour Live/ }));
+    fireEvent.click(row.getByText('Manage')); fireEvent.click(row.getByRole('button', { name: 'Add Seats' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Add seats' }));
+    fireEvent.change(await dialog.findByLabelText('Additional Seats'), { target: { value: '2' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Confirm add seats' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('uncertain');
+    expect(dialog.getByRole('button', { name: 'Confirm add seats' })).toBeDisabled();
+    fireEvent.click(dialog.getByRole('button', { name: 'Refresh event list' }));
+    expect(await screen.findByRole('row', { name: /Blue Hour Live/ })).toBeVisible();
+    expect(fetch.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1);
+  });
+
+  it('prevents duplicate deletion while waiting and reports authorization failures', async () => {
+    let complete;
+    fetch.mockImplementation((url, options) => options.method === 'DELETE'
+      ? new Promise(resolve => { complete = resolve; }) : Promise.resolve(Response.json(url.endsWith(`/events/${events[0].id}`) ? { event: events[0] } : { events })));
+    renderAdmin('/admin/events');
+    const row = within(await screen.findByRole('row', { name: /Blue Hour Live/ }));
+    fireEvent.click(row.getByText('Manage')); fireEvent.click(row.getByRole('button', { name: 'Delete Event' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Delete event?' }));
+    await dialog.findByText(/Current availability: 15 seats/);
+    const button = dialog.getByRole('button', { name: 'Confirm deletion' });
+    fireEvent.click(button); fireEvent.click(button);
+    expect(fetch.mock.calls.filter(([, options]) => options.method === 'DELETE')).toHaveLength(1);
+    complete(Response.json({ message: 'Forbidden' }, { status: 403 }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('not authorized');
+    expect(screen.getByRole('row', { name: /Blue Hour Live/ })).toBeVisible();
+  });
+
+  it.each(['Add Seats', 'Delete Event'])('closes %s without sending a mutation', async action => {
+    renderAdmin('/admin/events');
+    const row = within(await screen.findByRole('row', { name: /Blue Hour Live/ }));
+    fireEvent.click(row.getByText('Manage'));
+    fireEvent.click(row.getByRole('button', { name: action }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText('Event code: BLUE-001')).toBeVisible();
+    if (action === 'Add Seats') fireEvent.change(await dialog.findByLabelText('Additional Seats'), { target: { value: '3' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetch.mock.calls.every(([, options]) => !options.method || options.method === 'GET')).toBe(true);
+    expect(screen.getByRole('row', { name: /Blue Hour Live/ })).toHaveTextContent('15');
   });
 
   it('loads authoritative event details into the edit form and prevents an unchanged save', async () => {
@@ -79,6 +184,32 @@ describe('Eventra admin workspace', () => {
     fireEvent.change(screen.getByLabelText('Ticket price'), { target: { value: '-1' } });
     expect(screen.getByText(/non-negative price/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+  });
+
+  it('shows the original and updated schedule only while the saved schedule has changed', async () => {
+    fetch.mockResolvedValue(Response.json({ event: events[0] }));
+    renderAdmin(`/admin/events/${events[0].id}/edit`);
+    const schedule = await screen.findByLabelText('Date and time');
+    const original = schedule.value;
+    fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'Another name' } });
+    expect(screen.queryByText('Schedule change')).not.toBeInTheDocument();
+    const updated = '2035-09-20T18:30';
+    fireEvent.change(schedule, { target: { value: updated } });
+    const warning = screen.getByRole('status');
+    expect(warning).toHaveTextContent(`Original: ${eventDate.format(new Date(original))}`);
+    expect(warning).toHaveTextContent(`Updated: ${eventDate.format(new Date(updated))}`);
+    expect(warning).toHaveTextContent('may affect customers with existing bookings');
+    fireEvent.change(schedule, { target: { value: '' } });
+    expect(warning).toHaveTextContent('Enter a valid date and time');
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    fireEvent.change(schedule, { target: { value: original } });
+    expect(screen.queryByText('Schedule change')).not.toBeInTheDocument();
+  });
+
+  it('does not show a schedule change warning when creating an event', () => {
+    renderAdmin('/admin/events/new');
+    fireEvent.change(screen.getByLabelText('Date and time'), { target: { value: '2035-09-20T18:30' } });
+    expect(screen.queryByText('Schedule change')).not.toBeInTheDocument();
   });
 
   it('sends only changed fields when editing an event', async () => {
@@ -153,6 +284,25 @@ describe('Eventra admin workspace', () => {
     expect(await screen.findByRole('heading', { name: 'Blue Hour Live' })).toBeVisible();
     expect(screen.getByText('Code: BLUE-001')).toBeVisible();
     expect(fetch.mock.calls[0][0]).toContain(`/events/${events[0].id}`);
+  });
+
+  it('revalidates inventory in the details action and uses the confirmed server response', async () => {
+    let current = { ...events[0], seatsAvailable: 12 };
+    fetch.mockImplementation((url, options) => {
+      if (options.method === 'POST') { current = { ...current, seatsAvailable: 16 }; }
+      return Promise.resolve(Response.json({ event: current }));
+    });
+    renderAdmin(`/admin/events/${events[0].id}`);
+    await screen.findByRole('heading', { name: 'Blue Hour Live' });
+    current = { ...current, seatsAvailable: 11 };
+    fireEvent.click(screen.getByRole('button', { name: 'Add Seats' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Add seats' }));
+    expect(await dialog.findByText(/Current availability: 11 seats/)).toBeVisible();
+    fireEvent.change(dialog.getByLabelText('Additional Seats'), { target: { value: '4' } });
+    expect(dialog.getByText('Estimated availability: 15 seats')).toBeVisible();
+    fireEvent.click(dialog.getByRole('button', { name: 'Confirm add seats' }));
+    expect(await screen.findByText('Seats added successfully.')).toBeVisible();
+    expect(await screen.findByText(/16 seats available/)).toBeVisible();
   });
 
   it('reports a duplicate event code without resubmitting', async () => {
