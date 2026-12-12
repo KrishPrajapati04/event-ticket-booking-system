@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { register } from '../auth.service.js';
 import { useAuth } from '../context/useAuth.js';
 import AuthField from './AuthField.jsx';
+import { readSession } from '../../../lib/auth/session.js';
 
 export default function AuthForm({ mode }) {
   const isRegistration = mode === 'register';
@@ -64,7 +65,7 @@ export default function AuthForm({ mode }) {
         navigate('/login', { replace: true, state: { registrationComplete: true } });
       } else {
         await login(values);
-        navigate('/', { replace: true });
+        navigate(location.state?.from ?? (readSession()?.user.role === 'ADMIN' ? '/admin' : '/'), { replace: true });
       }
     } catch (failure) {
       setError(failure.message || 'Something went wrong. Please try again.');

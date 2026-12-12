@@ -93,6 +93,21 @@ afterEach(() => {
 });
 
 describe('Protected routes', () => {
+  it('redirects a restored ADMIN session from the shared login page to the admin workspace', async () => {
+    createSession('ADMIN');
+    renderApp(['/login']);
+    await expectPath('/admin');
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeVisible();
+    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
+  });
+
+  it('redirects a restored USER session from login to the customer homepage', async () => {
+    createSession('USER');
+    renderApp(['/login']);
+    await expectPath('/');
+    expect(await screen.findByRole('heading', { name: 'Life happens live.' })).toBeVisible();
+  });
+
   it.each(['/events', '/bookings', '/admin/events'])(
     'redirects an unauthenticated visit to %s to login', async path => {
       renderApp([path]);
@@ -123,7 +138,7 @@ describe('Protected routes', () => {
       level: 1, name: /access denied|not authori[sz]ed|forbidden/i
     })).toBeVisible();
     expect(screen.queryByRole('heading', { level: 1, name: adminHeading })).not.toBeInTheDocument();
-    expect(mainNavigation().queryByRole('link', { name: adminLink })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Admin navigation' })).not.toBeInTheDocument();
     expect(readSession()).toEqual(session);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -168,7 +183,7 @@ describe('Protected routes', () => {
     renderApp(['/events', '/admin/events']);
     expect(await screen.findByRole('heading', { level: 1, name: adminHeading })).toBeVisible();
 
-    fireEvent.click(mainNavigation().getByRole('button', { name: logoutButton }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }));
 
     await expectPath('/login');
     expect(readSession()).toBeNull();

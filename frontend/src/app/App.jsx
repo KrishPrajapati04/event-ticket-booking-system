@@ -2,6 +2,8 @@ import { Route, Routes } from 'react-router';
 
 import AppShell from '../components/layout/AppShell.jsx';
 import AdminEventsPage from '../features/admin/pages/AdminEventsPage.jsx';
+import AdminLayout from '../features/admin/components/AdminLayout.jsx';
+import AdminOverviewPage from '../features/admin/pages/AdminOverviewPage.jsx';
 import AuthProvider from '../features/auth/context/AuthProvider.jsx';
 import LoginPage from '../features/auth/pages/LoginPage.jsx';
 import RegisterPage from '../features/auth/pages/RegisterPage.jsx';
@@ -30,11 +32,17 @@ export default function App() {
               <Route path="book" element={null} />
             </Route>
             <Route path="bookings" element={<MyBookingsPage />} />
-            <Route element={<AdminRoute />}>
-              <Route path="admin/events" element={<AdminEventsPage />} />
-            </Route>
           </Route>
           <Route path="*" element={<NotFoundPage />} />
+        </Route>
+        <Route element={<AuthenticatedRoute />}>
+          <Route element={<AdminRoute />}>
+            <Route path="admin" element={<AdminLayout />}>
+              <Route index element={<AdminOverviewPage />} />
+              <Route path="events" element={<AdminEventsPage />} />
+              <Route path="events/new" element={<section className="space-y-3"><h1 className="font-display text-3xl font-bold">Create Event</h1><p className="text-muted">Event creation is being prepared.</p></section>} />
+            </Route>
+          </Route>
         </Route>
       </Routes>
     </AuthProvider>
