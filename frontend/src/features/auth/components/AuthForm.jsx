@@ -83,69 +83,74 @@ export default function AuthForm({ mode }) {
   });
 
   return (
-    <div className="grid gap-10 py-10 sm:py-16 lg:min-h-[calc(100dvh-10rem)] lg:grid-cols-2 lg:gap-20 lg:py-20">
-      <aside className="hidden flex-col justify-between border-r border-border pr-12 lg:flex" aria-label="About Eventra">
-        <div>
-          <p className="mb-8 text-xs font-medium tracking-[0.18em] text-muted uppercase">Life, off-screen.</p>
-          <h2 className="font-display text-[clamp(3rem,5vw,5rem)] leading-[1.1] font-semibold tracking-[-0.05em]">
-            More nights<br />to remember<span className="text-accent">.</span>
-          </h2>
-          <div aria-hidden="true" className="mt-10 h-1 w-14 bg-accent" />
-        </div>
-        <p className="mt-16 max-w-xs text-sm leading-relaxed text-muted">
-          Find your next event. Keep your tickets close.
-        </p>
-      </aside>
-
-      <section className="mx-auto w-full max-w-md self-center" aria-labelledby="auth-title">
-        <p className="mb-3 text-xs font-medium tracking-[0.16em] text-muted uppercase">Your Eventra account</p>
-        <h1 id="auth-title" className="font-display text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">
-          {isRegistration ? 'Create an account' : 'Welcome back'}
-        </h1>
-        <p className="mt-3 mb-8 text-sm leading-relaxed text-muted">
-          {isRegistration ? 'A new account. A few more possibilities.' : 'Sign in to pick up where you left off.'}
-        </p>
-
-        {!isRegistration && location.state?.registrationComplete && (
-          <p role="status" className="mb-6 flex items-start gap-2 border-l-2 border-ink bg-surface p-4 text-sm">
-            <CircleCheck size={18} aria-hidden="true" className="shrink-0" />
-            Account created. You can now sign in.
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="mb-6 border-l-2 border-accent-strong bg-surface p-4 text-sm text-accent-strong">{error}</p>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-5" aria-label={isRegistration ? 'Registration' : 'Login'}>
-          {isRegistration && <AuthField {...fieldProps('name')} label="Full name" autoComplete="name" />}
-          <AuthField {...fieldProps('email')} label="Email address" type="email" autoComplete="email" autoCapitalize="none" />
-          <AuthField
-            {...fieldProps('password')}
-            label="Password"
-            type="password"
-            autoComplete={isRegistration ? 'new-password' : 'current-password'}
-            minLength={isRegistration ? 8 : undefined}
-            hint={isRegistration ? 'At least 8 characters. Maximum 72 UTF-8 bytes.' : undefined}
+    <div className="py-4 sm:py-5">
+      <div className="auth-frame">
+        <figure className="auth-photo">
+          <img
+            src={`${import.meta.env.BASE_URL}images/eventra-concert.jpg`}
+            alt="A live concert crowd beneath blue stage lights."
+            width="1600"
+            height="2000"
+            fetchPriority="high"
+            className="absolute inset-0 h-full w-full object-cover object-[50%_55%]"
           />
-          <button
-            type="submit"
-            disabled={loading}
-            aria-busy={loading}
-            className="mt-2 flex min-h-12 w-full items-center justify-center gap-3 rounded-sm bg-ink px-5 py-3 text-sm font-semibold text-surface transition-colors hover:bg-accent-strong disabled:cursor-wait disabled:opacity-60"
-          >
-            {loading && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}
-            {loading ? (isRegistration ? 'Creating account…' : 'Signing in…') : (isRegistration ? 'Create account' : 'Sign in')}
-            {!loading && <ArrowRight size={17} aria-hidden="true" />}
-          </button>
-        </form>
+          <figcaption className="relative z-10 flex min-h-40 flex-col justify-end p-5 sm:p-8 md:h-full lg:p-10">
+            <div aria-hidden="true" className="mb-4 hidden h-0.5 w-10 bg-sky md:block" />
+            <p className="max-w-md font-display text-xl leading-tight font-semibold tracking-tight sm:text-2xl lg:text-[2.5rem]">
+              {isRegistration ? 'Your next great night starts here.' : 'Some moments deserve to be live.'}
+            </p>
+            <a href="https://unsplash.com/photos/crowd-at-concert-under-blue-lights-oTRkzmXhAM4" target="_blank" rel="noreferrer" className="mt-3 self-start text-[0.6875rem] leading-4 text-muted-on-dark underline underline-offset-4 hover:text-sky md:mt-5">
+              Photo by Emmanuel Black / Unsplash
+            </a>
+          </figcaption>
+        </figure>
 
-        <p className="mt-7 text-center text-sm text-muted">
-          {isRegistration ? 'Already have an account? ' : 'New to Eventra? '}
-          <Link to={isRegistration ? '/login' : '/register'} className="font-semibold text-ink underline decoration-border underline-offset-4 transition-colors hover:text-accent-strong">
-            {isRegistration ? 'Sign in' : 'Create an account'}
-          </Link>
-        </p>
-      </section>
+        <section className="w-full self-center px-5 py-6 sm:px-8 lg:px-12" aria-labelledby="auth-title">
+          <div className="mx-auto max-w-sm">
+            <h1 id="auth-title" className="font-display text-[1.875rem] leading-tight font-semibold tracking-tight sm:text-[2.125rem]">
+              {isRegistration ? 'Create an account' : 'Welcome back'}
+            </h1>
+            <p className="mt-2 mb-5 text-sm leading-5 text-muted-on-dark">
+              {isRegistration ? 'Create your account to start planning.' : 'Sign in to access your events and tickets.'}
+            </p>
+
+            {!isRegistration && location.state?.registrationComplete && (
+              <p role="status" className="mb-5 flex items-start gap-2 border-l-2 border-sky bg-deep p-3.5 text-sm text-on-dark">
+                <CircleCheck size={18} aria-hidden="true" className="shrink-0 text-sky" />
+                Account created. You can now sign in.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="mb-5 border-l-2 border-danger-on-dark bg-deep p-3.5 text-sm text-danger-on-dark">{error}</p>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-3" aria-label={isRegistration ? 'Registration' : 'Login'}>
+              {isRegistration && <AuthField {...fieldProps('name')} label="Full name" autoComplete="name" />}
+              <AuthField {...fieldProps('email')} label="Email address" type="email" autoComplete="email" autoCapitalize="none" />
+              <AuthField
+                {...fieldProps('password')}
+                label="Password"
+                type="password"
+                autoComplete={isRegistration ? 'new-password' : 'current-password'}
+                minLength={isRegistration ? 8 : undefined}
+                hint={isRegistration ? 'At least 8 characters. Maximum 72 UTF-8 bytes.' : undefined}
+              />
+              <button type="submit" disabled={loading} aria-busy={loading} className="button-primary mt-1 w-full">
+                {loading && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}
+                {loading ? (isRegistration ? 'Creating account…' : 'Signing in…') : (isRegistration ? 'Create account' : 'Sign in')}
+                {!loading && <ArrowRight size={17} aria-hidden="true" />}
+              </button>
+            </form>
+
+            <p className="mt-5 border-t border-border-on-dark pt-4 text-sm text-muted-on-dark">
+              {isRegistration ? 'Already have an account? ' : 'New to Eventra? '}
+              <Link to={isRegistration ? '/login' : '/register'} className="font-semibold text-sky underline decoration-sky/50 underline-offset-4 transition-colors hover:text-on-dark">
+                {isRegistration ? 'Sign in' : 'Create an account'}
+              </Link>
+            </p>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

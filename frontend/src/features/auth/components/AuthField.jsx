@@ -8,7 +8,7 @@ export default function AuthField({ name, label, type = 'text', hint, error, onC
 
   return (
     <div>
-      <label htmlFor={name} className="mb-2 block text-sm font-medium">{label}</label>
+      <label htmlFor={name} className="mb-2 block text-sm font-medium text-on-dark">{label}</label>
       <div className="relative">
         <input
           {...props}
@@ -20,7 +20,7 @@ export default function AuthField({ name, label, type = 'text', hint, error, onC
           aria-describedby={error || hint ? descriptionId : undefined}
           onChange={onChange}
           onInvalid={onInvalid}
-          className={`min-h-12 w-full rounded-sm border bg-surface px-3.5 text-base text-ink transition-colors outline-offset-2 disabled:bg-canvas disabled:text-muted ${error ? 'border-accent-strong' : 'border-border hover:border-muted focus:border-accent-strong'} ${isPassword ? 'pr-14' : ''}`}
+          className={`auth-input ${isPassword ? 'pr-14' : ''}`}
         />
         {isPassword && (
           <button
@@ -28,14 +28,14 @@ export default function AuthField({ name, label, type = 'text', hint, error, onC
             aria-label={visible ? 'Hide password' : 'Show password'}
             aria-pressed={visible}
             onClick={() => setVisible(value => !value)}
-            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-muted transition-colors hover:text-ink"
+            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-sm text-muted-on-dark transition-colors hover:text-sky"
           >
             {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
           </button>
         )}
       </div>
       {(error || hint) && (
-        <p id={descriptionId} className={`mt-2 text-xs leading-relaxed ${error ? 'text-accent-strong' : 'text-muted'}`}>
+        <p id={descriptionId} className={`mt-2 text-xs leading-relaxed ${error ? 'text-danger-on-dark' : 'text-muted-on-dark'}`}>
           {error || hint}
         </p>
       )}

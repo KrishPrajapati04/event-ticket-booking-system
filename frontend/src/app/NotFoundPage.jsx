@@ -3,9 +3,9 @@ import { Link } from 'react-router';
 
 export default function NotFoundPage() {
   return (
-    <section className="py-20 sm:py-28" aria-labelledby="not-found-title">
+    <section className="py-14 sm:py-20" aria-labelledby="not-found-title">
       <p className="mb-5 text-xs font-medium tracking-[0.15em] text-muted uppercase">404 / Page not found</p>
-      <h1 id="not-found-title" className="font-display text-4xl font-semibold tracking-tight sm:text-6xl">
+      <h1 id="not-found-title" className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
         A different direction.
       </h1>
       <p className="mt-5 max-w-md text-muted">This page doesn’t exist. Head back to explore Eventra.</p>
