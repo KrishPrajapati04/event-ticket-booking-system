@@ -29,6 +29,19 @@ export async function getEventById(eventId, { signal } = {}) {
   return result.event;
 }
 
+export async function saveEvent(eventId, fields) {
+  const result = await apiRequest(eventId ? `/events/${encodeURIComponent(eventId)}` : '/events', {
+    method: eventId ? 'PUT' : 'POST', body: fields
+  });
+  if (!result?.event?.id) {
+    const error = new Error('Unable to verify the result. Check Manage Events before trying again.');
+    error.uncertain = true;
+    throw error;
+  }
+  invalidateEventInventory();
+  return result.event;
+}
+
 export async function bookEvent(eventId, tickets) {
   const result = await apiRequest(`/events/${encodeURIComponent(eventId)}/book`, {
     method: 'POST',
