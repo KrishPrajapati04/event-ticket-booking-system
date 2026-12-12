@@ -203,7 +203,7 @@ describe('Explore homepage', () => {
   it('does not request protected event data for a signed-out visitor', () => {
     renderExplore({ signedIn: false });
 
-    expect(exploreContent().getByRole('heading', { level: 1, name: /discover events/i })).toBeVisible();
+    expect(exploreContent().getByRole('heading', { level: 1, name: 'Life happens live.' })).toBeVisible();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router';
 
+import CategoryNavigation from '../components/CategoryNavigation.jsx';
 import EventCard from '../components/EventCard.jsx';
 import EventFeedStatus from '../components/EventFeedStatus.jsx';
 import { useUpcomingEvents } from '../useUpcomingEvents.js';
@@ -14,17 +15,18 @@ export default function EventsPage() {
 
   return (
     <section aria-labelledby="catalog-title" className="space-y-5 pt-8 pb-12 sm:pt-10">
-      <header className="border-b border-border pb-4">
+      <header>
         <h1 id="catalog-title" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">Upcoming events</h1>
+        <p className="mt-2 text-sm text-muted">Find your next live experience. Make it a date.</p>
         {category && (
           <div className="mt-2 flex flex-wrap items-center gap-x-4 text-sm text-muted">
-            <p className="min-w-0 break-words">Category: {category}</p>
             <Link to="/events" className="inline-flex min-h-11 items-center font-semibold text-accent-strong hover:underline">
               Clear category
             </Link>
           </div>
         )}
       </header>
+      {status === 'ready' && <CategoryNavigation events={events} selectedCategory={category ?? ''} />}
       {status === 'ready' && visibleEvents.length > 0 ? (
         <section aria-labelledby="catalog-results">
           <h2 id="catalog-results" className="sr-only">Event results</h2>

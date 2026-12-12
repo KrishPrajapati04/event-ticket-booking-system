@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { useAuth } from '../../auth/context/useAuth.js';
+import CategoryNavigation from '../../events/components/CategoryNavigation.jsx';
 import EventCard from '../../events/components/EventCard.jsx';
 import EventFeedStatus from '../../events/components/EventFeedStatus.jsx';
 import { useUpcomingEvents } from '../../events/useUpcomingEvents.js';
@@ -15,10 +16,10 @@ function ExploreHero() {
         className="absolute inset-0 -z-20 size-full object-cover object-[63%_51%]" />
       <div className="flex min-h-60 flex-col items-start justify-center px-5 pt-7 pb-11 sm:min-h-68 sm:px-10 lg:px-12">
         <h1 id="discovery-title" className="max-w-lg font-display text-[clamp(1.875rem,9vw,2.25rem)] leading-[1.08] font-bold tracking-tight sm:text-5xl">
-          Discover events.
+          Life happens live.
         </h1>
         <p className="mt-4 max-w-xs text-sm leading-relaxed text-on-dark sm:max-w-sm sm:text-base">
-          Find your next concert, screening, or night at the theatre.
+          Discover experiences worth showing up for.
         </p>
         <Link to="/events" className="button-primary mt-5 sm:mt-6">
           Explore Events <ArrowRight size={18} aria-hidden="true" />
@@ -32,32 +33,6 @@ function ExploreHero() {
       >
         Photo by Luis Quintero
       </a>
-    </section>
-  );
-}
-
-function CategoryNavigation({ events }) {
-  const categories = new Map();
-  for (const { category } of events) {
-    const name = category.trim();
-    const key = name.toLowerCase();
-    if (name && !categories.has(key)) categories.set(key, name);
-  }
-  if (!categories.size) return null;
-
-  return (
-    <section aria-labelledby="explore-categories" className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border pb-4">
-      <h2 id="explore-categories" className="text-sm font-semibold text-ink">Browse by category</h2>
-      <ul className="flex min-w-0 flex-wrap gap-2">
-        {[...categories.values()].map(category => (
-          <li key={category} className="min-w-0 max-w-full">
-            <Link to={`/events?category=${encodeURIComponent(category)}`}
-              className="inline-flex min-h-10 max-w-full items-center rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium break-all text-ink transition-colors hover:border-accent hover:text-accent-strong">
-              {category}
-            </Link>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }

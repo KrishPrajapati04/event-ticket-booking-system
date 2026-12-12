@@ -11,7 +11,7 @@ describe('Eventra application', () => {
     expect(screen.getByRole('link', { name: 'Eventra home' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Explore' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { level: 1, name: 'Discover events.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Life happens live.' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main-content');
   });
