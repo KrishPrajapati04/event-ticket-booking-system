@@ -111,12 +111,21 @@ async function expectSearch(filters, count = 1) {
   const request = searchRequests().at(-1);
   expect(request.method).toBe('GET');
   expect(request.headers.get('Authorization')).toBe(`Bearer ${token}`);
-  expect([...new URL(request.url).searchParams].sort()).toEqual(Object.entries(filters).sort());
+  const expected = { ...filters };
+  for (const key of ['startDate', 'endDate']) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(expected[key] ?? '')) {
+      const [year, month, day] = expected[key].split('-').map(Number);
+      expected[key] = (key === 'startDate'
+        ? new Date(year, month - 1, day, 0, 0, 0, 0)
+        : new Date(year, month - 1, day, 23, 59, 59, 999)).toISOString();
+    }
+  }
+  expect([...new URL(request.url).searchParams].sort()).toEqual(Object.entries(expected).sort());
 }
 
 function changeFilters(filters) {
   for (const [key, value] of Object.entries(filters)) {
-    fireEvent.change(main().getByLabelText(fieldLabels[key]), { target: { value } });
+    fireEvent.change(main().getByLabelText(fieldLabels[key], { selector: 'input, select' }), { target: { value } });
   }
 }
 
@@ -127,7 +136,7 @@ function applyFilters(filters) {
 
 function expectFilterValues(filters) {
   for (const [key, value] of Object.entries(filters)) {
-    expect(main().getByLabelText(fieldLabels[key]).value).toBe(value);
+    expect(main().getByLabelText(fieldLabels[key], { selector: 'input, select' }).value).toBe(value);
   }
 }
 
@@ -203,6 +212,89 @@ describe('Event catalog search and filters', () => {
     await expectSearch(combinedFilters);
     await expectResults([event]);
     expectUrlFilters(combinedFilters);
+  });
+
+  it('expands and collapses the advanced panel without sending a search request', async () => {
+    mockEvents();
+    renderCatalog();
+    await expectResults(catalog);
+    const toggle = main().getByRole('button', { name: /advanced filters/i });
+    const minimum = main().getByLabelText(fieldLabels.minPrice, { selector: 'input' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(minimum).not.toBeVisible();
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(minimum).toBeVisible();
+    expect(document.getElementById(toggle.getAttribute('aria-controls'))).toContainElement(minimum);
+    fireEvent.click(toggle);
+    expect(minimum).not.toBeVisible();
+    expect(searchRequests()).toHaveLength(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the result count and removes only the selected applied filter', async () => {
+    mockEvents();
+    renderCatalog();
+    await expectResults(catalog);
+    applyFilters({ name: 'Monsoon', venue: 'Foundry' });
+    await expectSearch({ name: 'Monsoon', venue: 'Foundry' });
+    await expectResults([event]);
+    expect(main().getByText(/^1 upcoming event matching your filters$/i)).toBeVisible();
+    const indicators = within(main().getByRole('list', { name: 'Applied filters' }));
+    expect(indicators.getByRole('button', { name: 'Remove event name filter' })).toBeVisible();
+
+    fireEvent.click(indicators.getByRole('button', { name: 'Remove venue filter' }));
+
+    await expectSearch({ name: 'Monsoon' }, 2);
+    await expectResults([event]);
+    expectUrlFilters({ name: 'Monsoon' });
+    expectFilterValues({ name: 'Monsoon', venue: '' });
+  });
+
+  it('keeps the applied name when switching a category through compact navigation', async () => {
+    mockEvents();
+    renderCatalog();
+    await expectResults(catalog);
+    applyFilters({ name: 'Monsoon' });
+    await expectSearch({ name: 'Monsoon' });
+    await expectResults([event]);
+
+    const categories = within(main().getByRole('region', { name: /browse by category/i }));
+    fireEvent.click(categories.getByRole('link', { name: 'Music' }));
+
+    await expectSearch({ name: 'Monsoon', category: 'MUSIC' }, 2);
+    await expectResults([event]);
+    expectUrlFilters({ name: 'Monsoon', category: 'MUSIC' });
+    expectFilterValues({ name: 'Monsoon', category: 'MUSIC' });
+  });
+
+  it('keeps other categories available after loading a filtered URL', async () => {
+    mockEvents(params => response(params.get('category') === 'FILM' ? [film, freeEvent] : [event]));
+    renderCatalog('/events?category=MUSIC');
+    await expectSearch({ category: 'MUSIC' });
+    await expectResults([event]);
+
+    const categories = within(main().getByRole('region', { name: /browse by category/i }));
+    fireEvent.click(await categories.findByRole('link', { name: 'Film' }));
+
+    await expectSearch({ category: 'FILM' }, 2);
+    await expectResults([film, freeEvent]);
+    expectUrlFilters({ category: 'FILM' });
+  });
+
+  it('trims text, omits empty filters and encodes literal query characters', async () => {
+    const matching = { ...event, name: 'Live + Loud (Vol. 2) & Friends' };
+    mockEvents(() => response([matching]));
+    renderCatalog();
+    await expectResults(catalog);
+
+    applyFilters({ name: `  ${matching.name}  `, venue: '   ', minPrice: '' });
+
+    await expectSearch({ name: matching.name });
+    await expectResults([matching]);
+    expectUrlFilters({ name: matching.name });
   });
 
   it('preserves zero for both price bounds and displays free search results', async () => {

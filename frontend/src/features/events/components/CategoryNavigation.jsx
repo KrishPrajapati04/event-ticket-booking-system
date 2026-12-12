@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 
 import { getEventCategory } from '../eventCategories.js';
 
-export default function CategoryNavigation({ events, selectedCategory }) {
+export default function CategoryNavigation({ events, selectedCategory, filters = {} }) {
   const headingId = useId();
   const categories = new Map();
   for (const { category } of events) {
@@ -19,7 +19,7 @@ export default function CategoryNavigation({ events, selectedCategory }) {
       <h2 id={headingId} className="text-sm font-semibold text-ink">Browse by category</h2>
       <ul className="flex flex-wrap gap-2">
         <li>
-          <Link to="/events" className="category-link" aria-current={selectedCategory === '' ? 'page' : undefined}>
+          <Link to="/events" state={{ catalogEvents: events }} className="category-link" aria-current={selectedCategory === '' ? 'page' : undefined}>
             <LayoutGrid size={17} aria-hidden="true" /> All events
           </Link>
         </li>
@@ -27,7 +27,7 @@ export default function CategoryNavigation({ events, selectedCategory }) {
           const { label, icon: Icon } = getEventCategory(value);
           return (
             <li key={key} className="min-w-0 max-w-full">
-              <Link to={`/events?category=${encodeURIComponent(value)}`} className="category-link"
+              <Link to={`/events?${new URLSearchParams({ ...filters, category: value })}`} state={{ catalogEvents: events }} className="category-link"
                 aria-current={selectedCategory?.toLowerCase() === key ? 'page' : undefined}>
                 <Icon size={17} className="shrink-0" aria-hidden="true" />
                 <span className="min-w-0 break-words">{label}</span>

@@ -182,7 +182,7 @@ describe('Explore homepage', () => {
 
   it('filters the catalog from an Explore category and restores all events when cleared', async () => {
     replyWithEvents();
-    replyWithEvents();
+    replyWithEvents(events.filter(event => event.category === 'Jazz & Blues'));
     renderExplore();
 
     const categories = within(await screen.findByRole('region', { name: /categor/i }));
