@@ -10,3 +10,16 @@ export async function getUpcomingEvents({ signal, filters = {} } = {}) {
   }
   return result.events;
 }
+
+export async function bookEvent(eventId, tickets) {
+  const result = await apiRequest(`/events/${encodeURIComponent(eventId)}/book`, {
+    method: 'POST',
+    body: { tickets }
+  });
+  const booking = result?.booking;
+  if (booking?.status !== 'CONFIRMED' || !booking.id || booking.eventId !== eventId ||
+      booking.tickets !== tickets || !Number.isFinite(booking.totalPrice) || booking.totalPrice < 0) {
+    throw new Error('Unable to verify the booking. Check My Bookings before trying again.');
+  }
+  return booking;
+}

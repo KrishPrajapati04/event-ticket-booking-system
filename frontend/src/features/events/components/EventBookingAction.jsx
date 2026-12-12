@@ -1,12 +1,25 @@
 import { ArrowUpRight } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router';
 
 export default function EventBookingAction({ event }) {
+  const { pathname, search, state, key } = useLocation();
+  const action = useRef(null);
   const startsAt = new Date(event.dateTime).getTime();
   const [now, setNow] = useState(() => Date.now());
   const started = !Number.isFinite(startsAt) || startsAt <= now;
   const soldOut = event.seatsAvailable <= 0;
+  const restoreFocus = state?.focusBookingEventId === event.id;
+
+  useEffect(() => {
+    if (!restoreFocus) return;
+    const target = action.current;
+    if (target.disabled) {
+      target.closest('article')?.querySelector('h3 a')?.focus();
+    } else {
+      target.focus();
+    }
+  }, [key, restoreFocus]);
 
   useEffect(() => {
     if (started) return;
@@ -15,11 +28,11 @@ export default function EventBookingAction({ event }) {
   }, [startsAt, now, started]);
 
   if (started || soldOut) {
-    return <button type="button" className="button-primary event-booking" disabled>{started ? 'Event started' : 'Sold out'}</button>;
+    return <button ref={action} type="button" className="button-primary event-booking" disabled>{started ? 'Event started' : 'Sold out'}</button>;
   }
 
   return (
-    <Link to={`/events/${event.id}/book`} state={{ event }} className="button-primary event-booking"
+    <Link ref={action} to={`/events/${event.id}/book`} state={{ event, bookingFrom: pathname + search }} className="button-primary event-booking"
       onClick={click => {
         if (Date.now() >= startsAt) {
           click.preventDefault();

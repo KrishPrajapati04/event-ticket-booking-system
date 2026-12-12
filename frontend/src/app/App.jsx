@@ -26,8 +26,9 @@ export default function App() {
           </Route>
           <Route element={<AuthenticatedRoute />}>
             <Route path="events" element={<EventsPage />} />
-            <Route path="events/:id" element={<EventSelectionPage />} />
-            <Route path="events/:id/book" element={<EventSelectionPage booking />} />
+            <Route path="events/:id" element={<EventSelectionPage />}>
+              <Route path="book" element={null} />
+            </Route>
             <Route path="bookings" element={<MyBookingsPage />} />
             <Route element={<AdminRoute />}>
               <Route path="admin/events" element={<AdminEventsPage />} />

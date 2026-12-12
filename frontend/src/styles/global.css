@@ -164,6 +164,11 @@
     }
   }
 
+  .booking-dialog {
+    width: min(calc(100% - 2rem), 42rem);
+    max-height: calc(100dvh - 2rem);
+  }
+
   .event-booking {
     width: 100%;
     min-height: 2.75rem;

@@ -1,28 +1,80 @@
 import { ArrowLeft, Ticket } from 'lucide-react';
-import { Link, useLocation, useParams } from 'react-router';
+import { useState } from 'react';
+import { Link, useLocation, useMatch, useNavigate, useParams } from 'react-router';
 
+import EventBookingDialog from '../components/EventBookingDialog.jsx';
 import EventCard from '../components/EventCard.jsx';
+import { getUpcomingEvents } from '../events.service.js';
 
-export default function EventSelectionPage({ booking = false }) {
+export default function EventSelectionPage() {
   const { id } = useParams();
   const { state } = useLocation();
-  const event = state?.event?.id === id ? state.event : null;
+  const booking = Boolean(useMatch('/events/:id/book'));
+  const initialEvent = state?.event?.id === id ? state.event : null;
+  return <EventSelection key={id} id={id} initialEvent={initialEvent} booking={booking} bookingFrom={state?.bookingFrom} />;
+}
+
+function EventSelection({ id, initialEvent, booking, bookingFrom }) {
+  const navigate = useNavigate();
+  const [event, setEvent] = useState(initialEvent);
+  const [availability, setAvailability] = useState('ready');
+
+  async function refreshAvailability() {
+    setAvailability('loading');
+    try {
+      const events = await getUpcomingEvents();
+      const updated = events.find(record => record.id === id);
+      if (updated) setEvent(updated);
+      setAvailability(updated ? 'ready' : 'unavailable');
+    } catch {
+      setAvailability('error');
+    }
+  }
+
+  function onBooked(tickets) {
+    setEvent(previous => ({ ...previous, seatsAvailable: Math.max(0, previous.seatsAvailable - tickets) }));
+  }
+
+  function closeBooking() {
+    const details = `/events/${id}`;
+    const destination = bookingFrom === '/' || bookingFrom === '/events' || bookingFrom?.startsWith('/events?')
+      ? bookingFrom : details;
+    navigate(destination, {
+      replace: true,
+      state: { event, focusBookingEventId: id }
+    });
+  }
+
+  const canShowBookingAction = !booking && availability === 'ready';
 
   return (
     <section className="space-y-5 py-8 sm:py-10" aria-labelledby="selection-title">
       <Link to="/events" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent-strong hover:underline">
         <ArrowLeft size={16} aria-hidden="true" /> Back to events
       </Link>
-      <h1 id="selection-title" className="font-display text-3xl font-bold tracking-tight">{booking ? 'Book tickets' : 'Your selected event'}</h1>
-      {event && <EventCard event={event} featured showBookingAction={!booking} />}
-      {booking || !event ? (
+      <h1 id="selection-title" className="font-display text-3xl font-bold tracking-tight">Your selected event</h1>
+      {event && <EventCard event={event} featured showBookingAction={canShowBookingAction} showAvailability={availability !== 'unavailable'} />}
+      {!event && (
         <div className="flex items-start gap-3 border-l-2 border-accent bg-surface p-5 text-sm leading-relaxed text-muted" role="status">
           <Ticket size={22} className="shrink-0 text-accent-strong" aria-hidden="true" />
-          <p>{event
-            ? 'Online ticket booking will be available here soon. No seats have been reserved.'
-            : 'Choose an event from the catalog to view its details and ticket availability.'}</p>
+          <p>Choose an event from the catalog to view its details and ticket availability.</p>
         </div>
-      ) : null}
+      )}
+      {!booking && event && availability !== 'ready' && (
+        <div className="text-sm text-muted">
+          {availability === 'loading' && <p role="status">Refreshing availability…</p>}
+          {availability === 'unavailable' && <p>This event is no longer available for booking.</p>}
+          {availability === 'error' && (
+            <button type="button" onClick={refreshAvailability} className="min-h-11 font-semibold text-accent-strong underline">
+              Refresh availability
+            </button>
+          )}
+        </div>
+      )}
+      {booking && event && (
+        <EventBookingDialog event={event} availability={availability} onClose={closeBooking}
+          onBooked={onBooked} refreshAvailability={refreshAvailability} />
+      )}
     </section>
   );
 }

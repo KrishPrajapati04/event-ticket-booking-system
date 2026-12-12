@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router';
 
 import AppNavbar from './AppNavbar.jsx';
@@ -8,7 +8,7 @@ export default function AppShell() {
   const mainRef = useRef(null);
   const { pathname } = useLocation();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mainRef.current?.focus({ preventScroll: true });
   }, [pathname]);
 

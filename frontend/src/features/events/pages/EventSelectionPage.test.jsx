@@ -43,7 +43,7 @@ function renderSelection({ booking = false, selectedEvent = event } = {}) {
   );
 }
 
-describe('Event selection before ticket booking is available', () => {
+describe('Event selection routes', () => {
   it('carries the selected event into booking without sending a reservation request', () => {
     renderSelection();
     const main = within(screen.getByRole('main'));
@@ -51,10 +51,10 @@ describe('Event selection before ticket booking is available', () => {
 
     fireEvent.click(main.getByRole('link', { name: 'Book tickets' }));
 
-    expect(main.getByRole('heading', { level: 1, name: 'Book tickets' })).toBeVisible();
-    expect(main.getByRole('heading', { name: event.name })).toBeVisible();
-    expect(main.getByText(event.venue)).toBeVisible();
-    expect(main.getByRole('status')).toHaveTextContent('No seats have been reserved.');
+    const dialog = within(main.getByRole('dialog', { name: 'Book tickets' }));
+    expect(dialog.getByRole('heading', { name: event.name })).toBeVisible();
+    expect(dialog.getByText(event.venue)).toBeVisible();
+    expect(dialog.getByRole('button', { name: 'Confirm booking' })).toBeEnabled();
     expect(main.queryByRole('link', { name: 'Book tickets' })).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });

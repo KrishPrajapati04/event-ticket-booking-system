@@ -2,20 +2,12 @@ import { CalendarDays, MapPin } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { getEventCategory } from '../eventCategories.js';
+import { eventDate, formatRupees, seatCount } from '../eventFormatting.js';
 import EventBookingAction from './EventBookingAction.jsx';
 import EventPoster from './EventPoster.jsx';
 
-const dateLabel = new Intl.DateTimeFormat('en-IN', {
-  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
-  hour: 'numeric', minute: '2-digit'
-});
-const priceLabel = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 0 });
-const fractionalPriceLabel = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const seatLabel = new Intl.NumberFormat('en-IN');
-
-export default function EventCard({ event, featured = false, showBookingAction = true }) {
+export default function EventCard({ event, featured = false, showBookingAction = true, showAvailability = true }) {
   const { label, icon: CategoryIcon } = getEventCategory(event.category);
-  const price = Number.isInteger(event.ticketPrice) ? priceLabel : fractionalPriceLabel;
 
   return (
     <article className={`event-card grid h-full min-w-0 grid-rows-[auto_1fr] overflow-hidden rounded-lg border border-border bg-surface ${featured ? 'md:grid-cols-[1.05fr_1fr] md:grid-rows-1' : ''}`}>
@@ -35,7 +27,7 @@ export default function EventCard({ event, featured = false, showBookingAction =
         <div className="mt-3 space-y-1.5 text-sm text-muted">
           <p className="flex items-start gap-2">
             <CalendarDays className="mt-0.5 shrink-0" size={16} aria-hidden="true" />
-            <time dateTime={event.dateTime}>{dateLabel.format(new Date(event.dateTime))}</time>
+            <time dateTime={event.dateTime}>{eventDate.format(new Date(event.dateTime))}</time>
           </p>
           <p className="flex items-start gap-2">
             <MapPin className="mt-0.5 shrink-0" size={16} aria-hidden="true" />
@@ -44,8 +36,8 @@ export default function EventCard({ event, featured = false, showBookingAction =
         </div>
         <div className="mt-auto pt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-border pt-3">
-            <p className="text-lg font-semibold text-ink">{event.ticketPrice === 0 ? 'Free' : price.format(event.ticketPrice)}</p>
-            <p className="text-xs font-medium text-muted">{' '}{seatLabel.format(event.seatsAvailable)} {event.seatsAvailable === 1 ? 'seat' : 'seats'} available</p>
+            <p className="text-lg font-semibold text-ink">{event.ticketPrice === 0 ? 'Free' : formatRupees(event.ticketPrice)}</p>
+            {showAvailability && <p className="text-xs font-medium text-muted">{' '}{seatCount.format(event.seatsAvailable)} {event.seatsAvailable === 1 ? 'seat' : 'seats'} available</p>}
           </div>
           {showBookingAction && <div className="mt-3"><EventBookingAction event={event} /></div>}
         </div>
