@@ -1,10 +1,20 @@
 import { apiRequest } from '../../lib/api/client.js';
 import { readEventFilters, toApiFilters } from './eventFilters.js';
 
+let inventoryVersion = Date.now();
+
+export function getEventInventoryVersion() {
+  return inventoryVersion;
+}
+
+export function invalidateEventInventory() {
+  inventoryVersion += 1;
+}
+
 export async function getUpcomingEvents({ signal, filters = {} } = {}) {
   const params = new URLSearchParams(toApiFilters(readEventFilters(new URLSearchParams(filters))));
   const path = params.size ? `/events/search?${params}` : '/events';
-  const result = await apiRequest(path, { signal });
+  const result = await apiRequest(path, { signal, cache: 'no-store' });
   if (!Array.isArray(result?.events)) {
     throw new Error('The server returned an unexpected events response.');
   }

@@ -7,6 +7,7 @@ import EventFeedStatus from '../components/EventFeedStatus.jsx';
 import EventFilters from '../components/EventFilters.jsx';
 import { getEventCategory } from '../eventCategories.js';
 import { filterLabels, readEventFilters, validateEventFilters } from '../eventFilters.js';
+import { getEventInventoryVersion } from '../events.service.js';
 import { useUpcomingEvents } from '../useUpcomingEvents.js';
 
 export default function EventsPage() {
@@ -17,7 +18,7 @@ export default function EventsPage() {
   const applied = Object.entries(filters);
   const { status, events, allEvents, retry } = useUpcomingEvents({
     filters, enabled: valid,
-    initialEvents: Array.isArray(state?.catalogEvents) ? state.catalogEvents : null
+    initialEvents: state?.inventoryVersion === getEventInventoryVersion() && Array.isArray(state.catalogEvents) ? state.catalogEvents : null
   });
 
   function apply(next) {

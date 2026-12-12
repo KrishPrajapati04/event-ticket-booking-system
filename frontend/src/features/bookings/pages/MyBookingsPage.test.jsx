@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../../../app/App.jsx';
@@ -43,6 +43,7 @@ const cancelled = {
   eventId: '507f1f77bcf86cd799439013',
   event: { ...event, id: '507f1f77bcf86cd799439013', name: 'The Last Local' }
 };
+const newlyCancelled = { ...confirmed, status: 'CANCELLED', cancelledAt: now.toISOString() };
 let fetchMock;
 
 function requestAt(index) {
@@ -53,8 +54,19 @@ function historyReply(bookings = [confirmed, past, cancelled]) {
   return Response.json({ bookings });
 }
 
+function cancellationReply() {
+  const booking = { ...newlyCancelled };
+  delete booking.event;
+  return Response.json({ booking });
+}
+
 function renderHistory() {
   render(<MemoryRouter initialEntries={['/bookings']}><App /></MemoryRouter>);
+}
+
+function BrowserBack() {
+  const navigate = useNavigate();
+  return <button type="button" onClick={() => navigate(-1)}>Browser Back</button>;
 }
 
 function main() {
@@ -164,6 +176,7 @@ describe('My Bookings history and cancellation', () => {
     fetchMock.mockResolvedValueOnce(historyReply());
     renderHistory();
     await loaded();
+    const opener = bookingCard(event.name).getByRole('button', { name: /cancel booking/i });
     const dialog = openConfirmation();
 
     expect(dialog.getByText(/all 2 tickets/i)).toBeVisible();
@@ -173,11 +186,13 @@ describe('My Bookings history and cancellation', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(cancelRequest()).toHaveLength(0);
     expect(bookingCard(event.name).getByText(/confirmed/i)).toBeVisible();
+    expect(opener).toHaveFocus();
   });
 
   it('posts cancellation, keeps the historical price and moves the booking to Cancelled', async () => {
     fetchMock.mockResolvedValueOnce(historyReply());
-    fetchMock.mockResolvedValueOnce(Response.json({ booking: { ...confirmed, status: 'CANCELLED', cancelledAt: now.toISOString() } }));
+    fetchMock.mockResolvedValueOnce(cancellationReply());
+    fetchMock.mockResolvedValueOnce(historyReply([newlyCancelled, past, cancelled]));
     renderHistory();
     await loaded();
     const dialog = openConfirmation();
@@ -194,12 +209,16 @@ describe('My Bookings history and cancellation', () => {
     expect(card.getByText(/cancelled/i)).toBeVisible();
     expect(card.getByText(/2 tickets/i)).toBeVisible();
     expect(card.getByText(/₹\s*2,599(?:\.00)?/)).toBeVisible();
+    expect(card.getByRole('img', { name: /monsoon brass live/i })).toHaveAttribute('src', event.imageUrl);
+    expect(requestAt(2).url).toBe(historyUrl);
+    expect(requestAt(2).method).toBe('GET');
   });
 
   it('prevents duplicate cancellation requests while the first is pending', async () => {
     let finish;
     fetchMock.mockResolvedValueOnce(historyReply());
     fetchMock.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    fetchMock.mockResolvedValueOnce(historyReply([newlyCancelled, past, cancelled]));
     renderHistory();
     try {
       await loaded();
@@ -210,7 +229,7 @@ describe('My Bookings history and cancellation', () => {
       fireEvent.click(confirm);
       expect(cancelRequest()).toHaveLength(1);
     } finally {
-      await act(async () => finish(Response.json({ booking: { ...confirmed, status: 'CANCELLED', cancelledAt: now.toISOString() } })));
+      await act(async () => finish(cancellationReply()));
     }
     expect(cancelRequest()).toHaveLength(1);
   });
@@ -222,6 +241,7 @@ describe('My Bookings history and cancellation', () => {
   ])('handles a %s response without falsely marking a booking cancelled', async (_, status, message) => {
     fetchMock.mockResolvedValueOnce(historyReply());
     fetchMock.mockResolvedValueOnce(Response.json({ message }, { status }));
+    if (status === 409) fetchMock.mockResolvedValueOnce(historyReply());
     renderHistory();
     await loaded();
     const dialog = openConfirmation();
@@ -234,6 +254,47 @@ describe('My Bookings history and cancellation', () => {
       expect(bookingCard(event.name).getByText(/confirmed/i)).toBeVisible();
     }
     expect(cancelRequest()).toHaveLength(1);
+  });
+
+  it('reloads history after a conflict and shows a cancellation made in another session', async () => {
+    fetchMock.mockResolvedValueOnce(historyReply());
+    fetchMock.mockResolvedValueOnce(Response.json({ message: 'Booking cannot be cancelled.' }, { status: 409 }));
+    fetchMock.mockResolvedValueOnce(historyReply([newlyCancelled, past, cancelled]));
+    renderHistory();
+    await loaded();
+    const dialog = openConfirmation();
+    fireEvent.click(dialog.getByRole('button', { name: 'Confirm cancellation' }));
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent(/cannot be cancelled/i);
+    expect(dialog.getByRole('button', { name: 'Confirm cancellation' })).toBeDisabled();
+    fireEvent.click(dialog.getByRole('button', { name: 'Keep booking' }));
+
+    chooseTab('Cancelled');
+    expect(await main().findByRole('heading', { name: event.name })).toBeVisible();
+    expect(bookingCard(event.name).getByText(/^cancelled$/i)).toBeVisible();
+    expect(cancelRequest()).toHaveLength(1);
+  });
+
+  it('refreshes inventory when returning to an event after cancellation', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ events: [event] }));
+    fetchMock.mockResolvedValueOnce(historyReply());
+    fetchMock.mockResolvedValueOnce(cancellationReply());
+    fetchMock.mockResolvedValueOnce(historyReply([newlyCancelled, past, cancelled]));
+    fetchMock.mockResolvedValueOnce(Response.json({ events: [{ ...event, seatsAvailable: 8 }] }));
+
+    render(<MemoryRouter initialEntries={['/events']}><App /><BrowserBack /></MemoryRouter>);
+    fireEvent.click(await main().findByRole('link', { name: event.name }));
+    expect(await main().findByText('6 seats available')).toBeVisible();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'My Bookings' }));
+    await loaded();
+    fireEvent.click(openConfirmation().getByRole('button', { name: 'Confirm cancellation' }));
+    expect(await main().findByText(/^Booking cancelled\.$/)).toHaveAttribute('role', 'status');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Browser Back' }));
+
+    expect(await main().findByText('8 seats available')).toBeVisible();
+    expect(main().queryByText('6 seats available')).not.toBeInTheDocument();
+    expect(requestAt(4).url).toBe(`${baseUrl}/events`);
   });
 
   it('shows a network error without marking the booking cancelled', async () => {

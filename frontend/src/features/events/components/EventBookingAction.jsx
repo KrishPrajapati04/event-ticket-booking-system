@@ -2,6 +2,8 @@ import { ArrowUpRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 
+import { getEventInventoryVersion } from '../events.service.js';
+
 export default function EventBookingAction({ event }) {
   const { pathname, search, state, key } = useLocation();
   const action = useRef(null);
@@ -32,7 +34,9 @@ export default function EventBookingAction({ event }) {
   }
 
   return (
-    <Link ref={action} to={`/events/${event.id}/book`} state={{ event, bookingFrom: pathname + search }} className="button-primary event-booking"
+    <Link ref={action} to={`/events/${event.id}/book`}
+      state={{ event, bookingFrom: pathname + search, inventoryVersion: getEventInventoryVersion() }}
+      className="button-primary event-booking"
       onClick={click => {
         if (Date.now() >= startsAt) {
           click.preventDefault();

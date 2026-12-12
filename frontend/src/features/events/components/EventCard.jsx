@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 
 import { getEventCategory } from '../eventCategories.js';
 import { eventDate, formatRupees, seatCount } from '../eventFormatting.js';
+import { getEventInventoryVersion } from '../events.service.js';
 import EventBookingAction from './EventBookingAction.jsx';
 import EventPoster from './EventPoster.jsx';
 
@@ -22,7 +23,8 @@ export default function EventCard({ event, featured = false, showBookingAction =
           <span className="min-w-0 break-words">{label}</span>
         </p>
         <h3 className={`mt-2 font-display leading-tight font-bold break-words tracking-tight text-ink ${featured ? 'text-2xl sm:text-3xl' : 'min-h-[2.5em] text-xl'}`}>
-          <Link to={`/events/${event.id}`} state={{ event }} className="transition-colors hover:text-accent-strong">{event.name}</Link>
+          <Link to={`/events/${event.id}`} state={{ event, inventoryVersion: getEventInventoryVersion() }}
+            className="transition-colors hover:text-accent-strong">{event.name}</Link>
         </h3>
         <div className="mt-3 space-y-1.5 text-sm text-muted">
           <p className="flex items-start gap-2">

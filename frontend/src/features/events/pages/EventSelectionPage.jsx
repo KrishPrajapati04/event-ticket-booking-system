@@ -1,34 +1,46 @@
 import { ArrowLeft, Ticket } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useMatch, useNavigate, useParams } from 'react-router';
 
 import EventBookingDialog from '../components/EventBookingDialog.jsx';
 import EventCard from '../components/EventCard.jsx';
-import { getUpcomingEvents } from '../events.service.js';
+import { getEventInventoryVersion, getUpcomingEvents } from '../events.service.js';
 
 export default function EventSelectionPage() {
   const { id } = useParams();
   const { state } = useLocation();
   const booking = Boolean(useMatch('/events/:id/book'));
   const initialEvent = state?.event?.id === id ? state.event : null;
-  return <EventSelection key={id} id={id} initialEvent={initialEvent} booking={booking} bookingFrom={state?.bookingFrom} />;
+  const stale = Boolean(initialEvent && state.inventoryVersion !== undefined && state.inventoryVersion !== getEventInventoryVersion());
+  return <EventSelection key={id} id={id} initialEvent={initialEvent} stale={stale} booking={booking} bookingFrom={state?.bookingFrom} />;
 }
 
-function EventSelection({ id, initialEvent, booking, bookingFrom }) {
+function EventSelection({ id, initialEvent, stale, booking, bookingFrom }) {
   const navigate = useNavigate();
   const [event, setEvent] = useState(initialEvent);
-  const [availability, setAvailability] = useState('ready');
+  const [availability, setAvailability] = useState(stale ? 'loading' : 'ready');
 
-  async function refreshAvailability() {
-    setAvailability('loading');
-    try {
-      const events = await getUpcomingEvents();
+  const readAvailability = useCallback(signal => getUpcomingEvents({ signal })
+    .then(events => {
+      if (signal?.aborted) return;
       const updated = events.find(record => record.id === id);
       if (updated) setEvent(updated);
       setAvailability(updated ? 'ready' : 'unavailable');
-    } catch {
-      setAvailability('error');
-    }
+    })
+    .catch(() => {
+      if (!signal?.aborted) setAvailability('error');
+    }), [id]);
+
+  useEffect(() => {
+    if (!stale) return;
+    const controller = new AbortController();
+    void readAvailability(controller.signal);
+    return () => controller.abort();
+  }, [stale, readAvailability]);
+
+  function refreshAvailability() {
+    setAvailability('loading');
+    return readAvailability();
   }
 
   function onBooked(tickets) {
@@ -41,7 +53,7 @@ function EventSelection({ id, initialEvent, booking, bookingFrom }) {
       ? bookingFrom : details;
     navigate(destination, {
       replace: true,
-      state: { event, focusBookingEventId: id }
+      state: { event, focusBookingEventId: id, inventoryVersion: getEventInventoryVersion() }
     });
   }
 
@@ -53,7 +65,7 @@ function EventSelection({ id, initialEvent, booking, bookingFrom }) {
         <ArrowLeft size={16} aria-hidden="true" /> Back to events
       </Link>
       <h1 id="selection-title" className="font-display text-3xl font-bold tracking-tight">Your selected event</h1>
-      {event && <EventCard event={event} featured showBookingAction={canShowBookingAction} showAvailability={availability !== 'unavailable'} />}
+      {event && <EventCard event={event} featured showBookingAction={canShowBookingAction} showAvailability={availability === 'ready'} />}
       {!event && (
         <div className="flex items-start gap-3 border-l-2 border-accent bg-surface p-5 text-sm leading-relaxed text-muted" role="status">
           <Ticket size={22} className="shrink-0 text-accent-strong" aria-hidden="true" />
