@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import Event from '../../src/modules/events/event.model.js';
 import {
   connectTestDB,
   disconnectTestDB,
@@ -237,4 +238,20 @@ describe('POST /api/events', () => {
 
     expect(response.status).toBe(400);
   }, testTimeout);
+});
+
+describe('Event model inventory validation', () => {
+  it('rejects unsafe integer inventory at the model level', () => {
+    const event = new Event({
+      eventCode: `MODEL-${testRunId}`,
+      name: 'Model Validation Event',
+      venue: 'Test Venue',
+      category: 'CONCERT',
+      dateTime: new Date(Date.now() + 86_400_000),
+      ticketPrice: 0,
+      seatsAvailable: Number.MAX_SAFE_INTEGER + 1
+    });
+
+    expect(event.validateSync()?.errors.seatsAvailable).toBeDefined();
+  });
 });

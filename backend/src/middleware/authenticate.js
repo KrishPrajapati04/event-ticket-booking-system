@@ -24,7 +24,7 @@ export const authenticate = async (req, res, next) => {
       algorithms: ['HS256']
     });
 
-    if (!payload || typeof payload === 'string' || !payload.userId) {
+    if (!payload || typeof payload.userId !== 'string' || !/^[a-f\d]{24}$/i.test(payload.userId)) {
       next(unauthorized());
       return;
     }

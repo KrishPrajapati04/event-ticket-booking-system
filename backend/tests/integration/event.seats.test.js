@@ -6,6 +6,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import Event from '../../src/modules/events/event.model.js';
+import { malformedInventoryCases, setInventoryFixture } from '../helpers/inventoryFixtures.js';
 import {
   connectTestDB,
   disconnectTestDB,
@@ -30,6 +31,7 @@ const { default: app } = await import('../../src/app.js');
 
 let testConnection;
 let users;
+let events;
 
 const createTestUser = async (role) => {
   const user = {
@@ -80,7 +82,9 @@ const addSeats = (user, eventId, seats) =>
 describe('POST /api/events/:id/add-seats', () => {
   beforeAll(async () => {
     testConnection = await connectTestDB();
-    users = getTestDatabase().collection('users');
+    const database = getTestDatabase();
+    users = database.collection('users');
+    events = database.collection('events');
     await Event.init();
     await cleanupStaleEventFixtures();
   }, testTimeout);
@@ -182,6 +186,43 @@ describe('POST /api/events/:id/add-seats', () => {
 
     expect(response.status).toBe(400);
     expect((await Event.findById(event._id).lean()).seatsAvailable).toBe(10);
+  }, testTimeout);
+
+  it.each([
+    ['negative', -1],
+    ['fractional', 1.5],
+    ['unsafe integer', Number.MAX_SAFE_INTEGER + 1],
+    ...malformedInventoryCases
+  ])('rejects adding seats to persisted %s inventory without changing it', async (_, inventory) => {
+    const admin = await createTestUser('ADMIN');
+    const event = await createEventFixture(`corrupt-${randomUUID()}`, 10);
+    const before = await setInventoryFixture(event._id, inventory);
+
+    const response = await addSeats(admin, event._id, 2);
+
+    expect(response.status).toBe(409);
+    expect(await events.findOne({ _id: event._id })).toEqual(before);
+  }, testTimeout);
+
+  it('rejects an addition exceeding the safe integer limit without changing inventory', async () => {
+    const admin = await createTestUser('ADMIN');
+    const event = await createEventFixture('overflow', Number.MAX_SAFE_INTEGER - 1);
+    const before = await events.findOne({ _id: event._id });
+
+    expect((await addSeats(admin, event._id, 2)).status).toBe(400);
+    expect(await events.findOne({ _id: event._id })).toEqual(before);
+  }, testTimeout);
+
+  it('allows adding seats exactly up to the safe integer limit', async () => {
+    const admin = await createTestUser('ADMIN');
+    const event = await createEventFixture('safe-limit', Number.MAX_SAFE_INTEGER - 2);
+
+    const response = await addSeats(admin, event._id, 2);
+
+    expect(response.status).toBe(200);
+    expect(response.body.event.seatsAvailable).toBe(Number.MAX_SAFE_INTEGER);
+    expect((await events.findOne({ _id: event._id })).seatsAvailable)
+      .toBe(Number.MAX_SAFE_INTEGER);
   }, testTimeout);
 
   it('rejects an invalid event ID with HTTP 400', async () => {

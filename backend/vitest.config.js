@@ -5,6 +5,17 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.js'],
     clearMocks: true,
-    fileParallelism: false
+    fileParallelism: false,
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.js'],
+      reporter: ['text', 'html', 'json-summary', 'lcov'],
+      thresholds: {
+        statements: 86,
+        branches: 84,
+        functions: 87,
+        lines: 86
+      }
+    }
   }
 });

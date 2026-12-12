@@ -176,11 +176,20 @@ describe('GET /api/events/search', () => {
     const earlyEvent = await createEventFixture('date-early', {
       dateTime: dates.early
     });
+    const beforeMiddle = await createEventFixture('date-before-middle', {
+      dateTime: new Date(dates.middle.getTime() - 1)
+    });
     const middleEvent = await createEventFixture('date-middle', {
       dateTime: dates.middle
     });
+    const afterMiddle = await createEventFixture('date-after-middle', {
+      dateTime: new Date(dates.middle.getTime() + 1)
+    });
     const lateEvent = await createEventFixture('date-late', {
       dateTime: dates.late
+    });
+    const afterLate = await createEventFixture('date-after-late', {
+      dateTime: new Date(dates.late.getTime() + 1)
     });
 
     const startOnlyResponse = await searchEvents(user, {
@@ -196,17 +205,51 @@ describe('GET /api/events/search', () => {
 
     expect(eventCodes(startOnlyResponse)).toEqual([
       middleEvent.eventCode,
-      lateEvent.eventCode
+      afterMiddle.eventCode,
+      lateEvent.eventCode,
+      afterLate.eventCode
     ]);
     expect(eventCodes(endOnlyResponse)).toEqual([
       earlyEvent.eventCode,
+      beforeMiddle.eventCode,
       middleEvent.eventCode
     ]);
     expect(eventCodes(boundedResponse)).toEqual([
       middleEvent.eventCode,
+      afterMiddle.eventCode,
       lateEvent.eventCode
     ]);
   }, testTimeout);
+
+  it.each(['start only', 'end only', 'both'])(
+    'applies date-only UTC day boundaries with %s bounds',
+    async bounds => {
+      const user = await createTestUser();
+      const day = dates.middle.toISOString().slice(0, 10);
+      const midnight = new Date(`${day}T00:00:00.000Z`).getTime();
+      const fixtures = [];
+      for (const [label, offset] of [
+        ['previous-day', -1],
+        ['midnight', 0],
+        ['midday', 43_200_000],
+        ['final-millisecond', 86_399_999],
+        ['following-day', 86_400_000]
+      ]) {
+        fixtures.push(await createEventFixture(label, { dateTime: new Date(midnight + offset) }));
+      }
+      const query = {};
+      if (bounds !== 'end only') query.startDate = day;
+      if (bounds !== 'start only') query.endDate = day;
+
+      const response = await searchEvents(user, query);
+
+      const expected = bounds === 'start only' ? fixtures.slice(1)
+        : bounds === 'end only' ? fixtures.slice(0, 4) : fixtures.slice(1, 4);
+      expect(response.status).toBe(200);
+      expect(eventCodes(response)).toEqual(expected.map(event => event.eventCode));
+    },
+    testTimeout
+  );
 
   it('applies inclusive price bounds, including individual bounds', async () => {
     const user = await createTestUser();
@@ -318,23 +361,35 @@ describe('GET /api/events/search', () => {
     expect(eventCodes(response)).not.toContain(pastEvent.eventCode);
   }, testTimeout);
 
-  it('sorts matching events by dateTime ascending', async () => {
+  it('sorts matching events by dateTime ascending and then ID ascending', async () => {
     const user = await createTestUser();
+    const [lateId, middleId, tiedId, earlyId] = Array.from(
+      { length: 4 }, () => new mongoose.Types.ObjectId()
+    ).sort((a, b) => a.toString().localeCompare(b.toString()));
     const lateEvent = await createEventFixture('sort-late', {
+      _id: lateId,
       dateTime: dates.late
     });
     const earlyEvent = await createEventFixture('sort-early', {
+      _id: earlyId,
       dateTime: dates.early
     });
+    const tiedEvent = await createEventFixture('sort-tied', {
+      _id: tiedId,
+      dateTime: dates.middle
+    });
     const middleEvent = await createEventFixture('sort-middle', {
+      _id: middleId,
       dateTime: dates.middle
     });
 
     const response = await searchEvents(user);
 
+    expect(response.status).toBe(200);
     expect(eventCodes(response)).toEqual([
       earlyEvent.eventCode,
       middleEvent.eventCode,
+      tiedEvent.eventCode,
       lateEvent.eventCode
     ]);
   }, testTimeout);

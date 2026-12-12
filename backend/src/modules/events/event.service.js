@@ -1,7 +1,9 @@
 import mongoose from 'mongoose';
 
 import { AppError } from '../../errors/AppError.js';
+import Booking from '../bookings/booking.model.js';
 import Event, { initializeEventIndexes } from './event.model.js';
+import { isSafeInventory, safeInventoryCondition } from './inventory.js';
 import {
   createEventSchema,
   addSeatsSchema,
@@ -60,8 +62,13 @@ export const listUpcomingEvents = async () => {
 
 const findUpcomingEvents = async (filters = []) => {
   const events = await Event.find({
-    $and: [{ dateTime: { $gt: new Date() } }, ...filters]
-  }).sort({ dateTime: 1 });
+    $and: [
+      { dateTime: { $gt: new Date() } },
+      { deletedAt: null },
+      { archived: { $ne: true } },
+      ...filters
+    ]
+  }).sort({ dateTime: 1, _id: 1 });
 
   return events.map(publicEvent);
 };
@@ -174,12 +181,22 @@ export const updateEvent = async (id, input) => {
   }
 
   try {
-    const event = await Event.findByIdAndUpdate(id, update, {
-      new: true,
-      runValidators: true
-    });
+    const event = await Event.findOneAndUpdate(
+      { _id: id, deletedAt: null, archived: { $ne: true } },
+      update,
+      {
+        new: true,
+        runValidators: true
+      }
+    );
 
     if (!event) {
+      const existingEvent = await Event.exists({ _id: id });
+
+      if (existingEvent) {
+        throw new AppError('Event is archived.', 409);
+      }
+
       throw new AppError('Event not found.', 404);
     }
 
@@ -196,10 +213,56 @@ export const updateEvent = async (id, input) => {
 export const deleteEvent = async (id) => {
   validateEventId(id);
 
-  const event = await Event.findByIdAndDelete(id);
+  const session = await mongoose.startSession();
 
-  if (!event) {
-    throw new AppError('Event not found.', 404);
+  try {
+    await session.withTransaction(async () => {
+      const event = await Event.findById(id).session(session);
+
+      if (!event) {
+        throw new AppError('Event not found.', 404);
+      }
+
+      if (event.deletedAt || event.archived) {
+        throw new AppError('Event is archived.', 409);
+      }
+
+      const confirmedBookings = await Booking.exists({
+        eventId: event._id,
+        status: 'CONFIRMED'
+      }).session(session);
+
+      if (confirmedBookings) {
+        throw new AppError('Event has confirmed bookings.', 409);
+      }
+
+      const hasBookingHistory = await Booking.exists({ eventId: event._id }).session(session);
+
+      if (hasBookingHistory) {
+        const archivedEvent = await Event.findOneAndUpdate(
+          { _id: event._id, deletedAt: null, archived: { $ne: true } },
+          { $set: { deletedAt: new Date(), archived: true } },
+          { new: true, session }
+        );
+
+        if (!archivedEvent) {
+          throw new AppError('Event is archived.', 409);
+        }
+
+        return;
+      }
+
+      const deletedEvent = await Event.findOneAndDelete(
+        { _id: event._id, deletedAt: null, archived: { $ne: true } },
+        { session }
+      );
+
+      if (!deletedEvent) {
+        throw new AppError('Event is unavailable.', 409);
+      }
+    });
+  } finally {
+    await session.endSession();
   }
 };
 
@@ -217,7 +280,9 @@ export const addSeatsToEvent = async (id, input) => {
   const event = await Event.findOneAndUpdate(
     {
       _id: id,
-      seatsAvailable: { $lte: maximumCurrentSeats }
+      deletedAt: null,
+      archived: { $ne: true },
+      ...safeInventoryCondition({ maximum: maximumCurrentSeats })
     },
     { $inc: { seatsAvailable: seats } },
     { new: true, runValidators: true }
@@ -227,10 +292,18 @@ export const addSeatsToEvent = async (id, input) => {
     return publicEvent(event);
   }
 
-  const existingEvent = await Event.exists({ _id: id });
+  const existingEvent = await Event.findById(id).lean();
 
   if (!existingEvent) {
     throw new AppError('Event not found.', 404);
+  }
+
+  if (existingEvent.deletedAt || existingEvent.archived) {
+    throw new AppError('Event is archived.', 409);
+  }
+
+  if (!isSafeInventory(existingEvent.seatsAvailable)) {
+    throw new AppError('Event inventory is invalid.', 409);
   }
 
   throw new AppError('Seat inventory exceeds the safe integer limit.', 400);

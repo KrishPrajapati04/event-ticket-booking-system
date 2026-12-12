@@ -38,13 +38,21 @@ const eventSchema = new mongoose.Schema(
       required: true,
       min: 0,
       validate: {
-        validator: Number.isInteger,
-        message: 'Seats available must be an integer.'
+        validator: Number.isSafeInteger,
+        message: 'Seats available must be a non-negative safe integer.'
       }
     },
     imageUrl: {
       type: String,
       trim: true
+    },
+    deletedAt: {
+      type: Date,
+      default: null
+    },
+    archived: {
+      type: Boolean,
+      default: false
     }
   },
   { timestamps: true }

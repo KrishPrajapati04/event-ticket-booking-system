@@ -4,7 +4,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   connectTestDB,
@@ -27,19 +27,20 @@ const [{ authenticate }, { authorize }, { errorHandler }] = await Promise.all([
 ]);
 
 const testApp = express();
+const protectedHandler = vi.fn((req, res) => res.status(200).json({ status: 'authorized' }));
 
 testApp.get(
   '/protected/user',
   authenticate,
   authorize('USER', 'ADMIN'),
-  (req, res) => res.status(200).json({ status: 'authorized' })
+  protectedHandler
 );
 
 testApp.get(
   '/protected/admin',
   authenticate,
   authorize('ADMIN'),
-  (req, res) => res.status(200).json({ status: 'authorized' })
+  protectedHandler
 );
 
 testApp.use(errorHandler);
@@ -71,6 +72,10 @@ const authorizationHeader = (token) => ({
 });
 
 describe('JWT authentication and role authorization', () => {
+  beforeEach(() => {
+    protectedHandler.mockClear();
+  });
+
   beforeAll(async () => {
     testConnection = await connectTestDB();
     users = getTestDatabase().collection(usersCollectionName);
@@ -102,6 +107,7 @@ describe('JWT authentication and role authorization', () => {
     const response = await request(testApp).get('/protected/user');
 
     expect(response.status).toBe(401);
+    expect(protectedHandler).not.toHaveBeenCalled();
   }, testTimeout);
 
   it.each([
@@ -130,6 +136,38 @@ describe('JWT authentication and role authorization', () => {
       .set(authorizationHeader(await token()));
 
     expect(response.status).toBe(401);
+    expect(protectedHandler).not.toHaveBeenCalled();
+  }, testTimeout);
+
+  it.each(['HS384', 'HS512'])('rejects a correctly signed %s token before executing the handler', async algorithm => {
+    const user = await createTestUser();
+    const token = createToken(user._id, user.role, { algorithm, expiresIn: '1h' });
+    expect(jwt.verify(token, testJwtSecret, { algorithms: [algorithm] }).userId)
+      .toBe(user._id.toString());
+
+    const response = await request(testApp).get('/protected/user')
+      .set(authorizationHeader(token));
+
+    expect(response.status).toBe(401);
+    expect(protectedHandler).not.toHaveBeenCalled();
+  }, testTimeout);
+
+  it.each([
+    ['future nbf', user => ({ userId: user._id.toString(), nbf: Math.floor(Date.now() / 1000) + 3600 })],
+    ['missing userId', () => ({ role: 'USER' })],
+    ['string payload', () => 'test-only JWT payload'],
+    ['malformed string userId', () => ({ userId: 'not-an-object-id' })],
+    ['object userId', () => ({ userId: { invalid: true } })],
+    ['array userId', user => ({ userId: [user._id.toString()] })]
+  ])('rejects a signed token with %s before executing the handler', async (_, payloadFor) => {
+    const user = await createTestUser();
+    const token = jwt.sign(payloadFor(user), testJwtSecret, { algorithm: 'HS256' });
+
+    const response = await request(testApp).get('/protected/user')
+      .set(authorizationHeader(token));
+
+    expect(response.status).toBe(401);
+    expect(protectedHandler).not.toHaveBeenCalled();
   }, testTimeout);
 
   it.each([
@@ -142,6 +180,7 @@ describe('JWT authentication and role authorization', () => {
       .set('Authorization', value);
 
     expect(response.status).toBe(401);
+    expect(protectedHandler).not.toHaveBeenCalled();
   }, testTimeout);
 
   it('rejects a valid JWT when its user has been deleted with HTTP 401', async () => {
@@ -154,6 +193,7 @@ describe('JWT authentication and role authorization', () => {
       .set(authorizationHeader(token));
 
     expect(response.status).toBe(401);
+    expect(protectedHandler).not.toHaveBeenCalled();
   }, testTimeout);
 
   it('denies a regular USER access to an admin route with HTTP 403', async () => {

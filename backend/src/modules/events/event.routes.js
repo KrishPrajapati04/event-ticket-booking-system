@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import { authenticate } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
+import eventBookingRoutes from '../bookings/eventBooking.routes.js';
 import {
   addSeats,
   create,
@@ -13,6 +14,7 @@ import {
 
 const router = Router();
 
+router.use('/', eventBookingRoutes);
 router.get('/', authenticate, list);
 router.get('/search', authenticate, search);
 router.post('/', authenticate, authorize('ADMIN'), create);

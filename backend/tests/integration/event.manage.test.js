@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import Booking, { initializeBookingIndexes } from '../../src/modules/bookings/booking.model.js';
 import Event from '../../src/modules/events/event.model.js';
 import {
   connectTestDB,
@@ -72,6 +73,20 @@ const createEventFixture = async (label, overrides = {}) => {
   return event;
 };
 
+const createBookingFixture = async (user, event, overrides = {}) =>
+  Booking.create({
+    userId: user._id,
+    eventId: event._id,
+    tickets: 2,
+    ticketPriceAtBooking: event.ticketPrice,
+    ticketPrice: event.ticketPrice,
+    totalPrice: event.ticketPrice * 2,
+    status: 'CONFIRMED',
+    bookedAt: new Date(),
+    cancelledAt: null,
+    ...overrides
+  });
+
 const updateEvent = (user, eventId, payload) =>
   request(app)
     .put(`/api/events/${eventId}`)
@@ -83,15 +98,43 @@ const deleteEvent = (user, eventId) =>
     .delete(`/api/events/${eventId}`)
     .set('Authorization', `Bearer ${tokenFor(user)}`);
 
+const createBookingRequest = (user, eventId, tickets = 1) =>
+  request(app)
+    .post(`/api/events/${eventId}/book`)
+    .set('Authorization', `Bearer ${tokenFor(user)}`)
+    .send({ tickets });
+
+const cleanupBookings = async () => {
+  const database = getTestDatabase();
+  const fixtureUsers = await database.collection('users')
+    .find({ testRunId }, { projection: { _id: 1 } })
+    .toArray();
+  const userIds = fixtureUsers.map(({ _id }) => _id);
+  const filters = [];
+
+  if (createdEventIds.size) {
+    filters.push({ eventId: { $in: [...createdEventIds] } });
+  }
+
+  if (userIds.length) {
+    filters.push({ userId: { $in: userIds } });
+  }
+
+  if (filters.length) {
+    await database.collection('bookings').deleteMany({ $or: filters });
+  }
+};
+
 describe('event management', () => {
   beforeAll(async () => {
     testConnection = await connectTestDB();
     users = getTestDatabase().collection('users');
-    await Event.init();
+    await Promise.all([Event.init(), initializeBookingIndexes()]);
     await cleanupStaleEventFixtures();
   }, testTimeout);
 
   beforeEach(async () => {
+    await cleanupBookings();
     await cleanupOwnedEventFixtures({
       testRunId,
       eventIds: createdEventIds,
@@ -102,6 +145,7 @@ describe('event management', () => {
   afterAll(async () => {
     try {
       if (testConnection?.readyState === 1) {
+        await cleanupBookings();
         await cleanupOwnedEventFixtures({
           testRunId,
           eventIds: createdEventIds,
@@ -114,6 +158,22 @@ describe('event management', () => {
   }, testTimeout);
 
   describe('PUT /api/events/:id', () => {
+    it.each([
+      ['an unknown field', { unexpected: 'unsupported' }],
+      ['an unknown field alongside a valid field', { name: 'Attempted rename', unexpected: true }],
+      ['an empty body', {}]
+    ])('rejects %s with HTTP 400 without changing the event', async (_, payload) => {
+      const admin = await createTestUser('ADMIN');
+      const event = await createEventFixture('invalid-fields-' + randomUUID());
+      const events = getTestDatabase().collection('events');
+      const before = await events.findOne({ _id: event._id });
+
+      const response = await updateEvent(admin, event._id, payload);
+
+      expect(response.status).toBe(400);
+      expect(await events.findOne({ _id: event._id })).toEqual(before);
+    }, testTimeout);
+
     it('updates an event as an admin and persists the changes', async () => {
       const admin = await createTestUser('ADMIN');
       const event = await createEventFixture('successful');
@@ -294,6 +354,85 @@ describe('event management', () => {
       expect(listingResponse.body.events.map((item) => item.eventCode)).not.toContain(
         event.eventCode
       );
+    }, testTimeout);
+
+    it('rejects deletion of an event with a confirmed booking', async () => {
+      const admin = await createTestUser('ADMIN');
+      const user = await createTestUser('USER');
+      const event = await createEventFixture('confirmed-booking');
+      await createBookingFixture(user, event);
+
+      const response = await deleteEvent(admin, event._id);
+
+      expect(response.status).toBe(409);
+      expect(await Event.findById(event._id)).not.toBeNull();
+    }, testTimeout);
+
+    it('archives an event with only cancelled bookings and excludes it from discovery and mutations', async () => {
+      const admin = await createTestUser('ADMIN');
+      const user = await createTestUser('USER');
+      const event = await createEventFixture('cancelled-booking', {
+        imageUrl: 'https://example.com/archived-event.png'
+      });
+      const booking = await createBookingFixture(user, event, {
+        status: 'CANCELLED',
+        cancelledAt: new Date()
+      });
+
+      const deletionResponse = await deleteEvent(admin, event._id);
+
+      expect(deletionResponse.status).toBe(204);
+      const archivedEvent = await getTestDatabase().collection('events')
+        .findOne({ _id: event._id });
+      expect(archivedEvent.archived).toBe(true);
+
+      const listingResponse = await request(app)
+        .get('/api/events')
+        .set('Authorization', `Bearer ${tokenFor(user)}`);
+      const searchResponse = await request(app)
+        .get('/api/events/search')
+        .set('Authorization', `Bearer ${tokenFor(user)}`);
+
+      expect(listingResponse.body.events.map(({ id }) => id)).not.toContain(event._id.toString());
+      expect(searchResponse.body.events.map(({ id }) => id)).not.toContain(event._id.toString());
+      expect((await createBookingRequest(user, event._id)).status).toBe(409);
+      expect((await updateEvent(admin, event._id, { name: 'Changed archived event' })).status)
+        .toBe(409);
+      expect((await request(app)
+        .post(`/api/events/${event._id}/add-seats`)
+        .set('Authorization', `Bearer ${tokenFor(admin)}`)
+        .send({ seats: 1 })).status).toBe(409);
+
+      const storedBooking = await Booking.findById(booking._id).lean();
+      expect(storedBooking.status).toBe('CANCELLED');
+    }, testTimeout);
+
+    it('does not create an orphaned booking when booking races with event deletion', async () => {
+      const admin = await createTestUser('ADMIN');
+      const user = await createTestUser('USER');
+      const event = await createEventFixture('booking-delete-race', {
+        seatsAvailable: 2
+      });
+
+      const [bookingResponse, deletionResponse] = await Promise.all([
+        createBookingRequest(user, event._id, 1),
+        deleteEvent(admin, event._id)
+      ]);
+      const persistedBooking = await Booking.findOne({
+        userId: user._id,
+        eventId: event._id
+      }).lean();
+
+      if (bookingResponse.status === 201) {
+        expect(deletionResponse.status).toBe(409);
+        expect(persistedBooking).not.toBeNull();
+        expect(await Event.findById(event._id)).not.toBeNull();
+      } else {
+        expect([404, 409]).toContain(bookingResponse.status);
+        expect(deletionResponse.status).toBe(204);
+        expect(persistedBooking).toBeNull();
+        expect(await Event.findById(event._id)).toBeNull();
+      }
     }, testTimeout);
 
     it('rejects an invalid ID with HTTP 400', async () => {

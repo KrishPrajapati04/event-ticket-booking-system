@@ -1,0 +1,38 @@
+import { Route, Routes } from 'react-router';
+
+import AppShell from '../components/layout/AppShell.jsx';
+import AdminEventsPage from '../features/admin/pages/AdminEventsPage.jsx';
+import AuthProvider from '../features/auth/context/AuthProvider.jsx';
+import LoginPage from '../features/auth/pages/LoginPage.jsx';
+import RegisterPage from '../features/auth/pages/RegisterPage.jsx';
+import MyBookingsPage from '../features/bookings/pages/MyBookingsPage.jsx';
+import DiscoveryPage from '../features/discovery/pages/DiscoveryPage.jsx';
+import EventsPage from '../features/events/pages/EventsPage.jsx';
+import AdminRoute from './guards/AdminRoute.jsx';
+import AuthenticatedRoute from './guards/AuthenticatedRoute.jsx';
+import PublicRoute from './guards/PublicRoute.jsx';
+import NotFoundPage from './NotFoundPage.jsx';
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<DiscoveryPage />} />
+          <Route element={<PublicRoute />}>
+            <Route path="login" element={<LoginPage />} />
+            <Route path="register" element={<RegisterPage />} />
+          </Route>
+          <Route element={<AuthenticatedRoute />}>
+            <Route path="events" element={<EventsPage />} />
+            <Route path="bookings" element={<MyBookingsPage />} />
+            <Route element={<AdminRoute />}>
+              <Route path="admin/events" element={<AdminEventsPage />} />
+            </Route>
+          </Route>
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </AuthProvider>
+  );
+}
