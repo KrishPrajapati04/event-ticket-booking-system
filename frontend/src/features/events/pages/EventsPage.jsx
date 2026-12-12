@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 
@@ -12,6 +13,7 @@ import { useUpcomingEvents } from '../useUpcomingEvents.js';
 
 export default function EventsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const filterFocus = useRef(null);
   const { state } = useLocation();
   const filters = readEventFilters(searchParams);
   const valid = Object.keys(validateEventFilters(filters)).length === 0;
@@ -21,7 +23,18 @@ export default function EventsPage() {
     initialEvents: state?.inventoryVersion === getEventInventoryVersion() && Array.isArray(state.catalogEvents) ? state.catalogEvents : null
   });
 
+  useLayoutEffect(() => {
+    if (!filterFocus.current) return;
+    const name = filterFocus.current;
+    filterFocus.current = null;
+    document.querySelector(`[aria-label="Event search and filters"] [name="${name}"]`)?.focus();
+  }, [searchParams]);
+
   function apply(next) {
+    const active = document.activeElement;
+    if (active?.form?.getAttribute('aria-label') === 'Event search and filters' && active.name) {
+      filterFocus.current = active.name;
+    }
     setSearchParams(next);
   }
 
@@ -60,7 +73,7 @@ export default function EventsPage() {
           ))}
         </ul>
       )}
-      {status === 'ready' && <p aria-live="polite" className="text-sm text-muted">{events.length} upcoming {events.length === 1 ? 'event' : 'events'}{applied.length ? ' matching your filters' : ''}</p>}
+      <p role="status" aria-live="polite" aria-atomic="true" className="text-sm text-muted">{status === 'loading' ? 'Loading upcoming events…' : status === 'ready' ? `${events.length} upcoming ${events.length === 1 ? 'event' : 'events'}${applied.length ? ' matching your filters' : ''}` : ''}</p>
       {status === 'ready' && events.length > 0 ? (
         <section aria-labelledby="catalog-results">
           <h2 id="catalog-results" className="sr-only">Event results</h2>
@@ -70,7 +83,7 @@ export default function EventsPage() {
         </section>
       ) : status !== 'idle' ? (
         <EventFeedStatus status={status} retry={retry}
-          emptyMessage={applied.length ? 'No events match your filters.' : undefined} />
+          emptyMessage={applied.length ? 'No events match your filters.' : undefined} announceLoading={false} />
       ) : null}
     </section>
   );

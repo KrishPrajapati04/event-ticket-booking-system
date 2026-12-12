@@ -1,10 +1,10 @@
 import { CalendarDays, RotateCw } from 'lucide-react';
 
-export default function EventFeedStatus({ status, retry, emptyMessage = 'No upcoming events right now.' }) {
+export default function EventFeedStatus({ status, retry, emptyMessage = 'No upcoming events right now.', announceLoading = true }) {
   if (status === 'loading') {
     return (
-      <div role="status">
-        <p className="sr-only">Loading upcoming events</p>
+      <div role={announceLoading ? 'status' : undefined} aria-hidden={announceLoading ? undefined : 'true'}>
+        {announceLoading && <p className="sr-only">Loading upcoming events</p>}
         <div aria-hidden="true" className="grid gap-4 motion-safe:animate-pulse sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map(index => (
             <div key={index} className="overflow-hidden rounded-lg border border-border bg-surface">

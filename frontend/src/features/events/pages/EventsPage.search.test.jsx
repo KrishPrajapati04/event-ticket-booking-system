@@ -435,7 +435,7 @@ describe('Event catalog search and filters', () => {
       await act(async () => pending.resolve(response([event])));
     }
     await expectResults([event]);
-    expect(main().queryByRole('status')).not.toBeInTheDocument();
+    expect(main().getByRole('status')).toHaveTextContent(/\d+ upcoming events? matching your filters/i);
   });
 
   it('shows an empty search result without retaining unrelated catalog cards', async () => {

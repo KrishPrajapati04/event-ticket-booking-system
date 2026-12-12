@@ -8,7 +8,7 @@ import BookingCard from '../components/BookingCard.jsx';
 import CancelBookingDialog from '../components/CancelBookingDialog.jsx';
 
 const tabs = [
-  { key: 'all', label: 'All bookings', empty: 'No bookings yet.' },
+  { key: 'all', label: 'All', empty: 'No bookings yet.' },
   { key: 'upcoming', label: 'Upcoming', empty: 'No upcoming bookings.' },
   { key: 'past', label: 'Past', empty: 'No past bookings.' },
   { key: 'cancelled', label: 'Cancelled', empty: 'No cancelled bookings.' }

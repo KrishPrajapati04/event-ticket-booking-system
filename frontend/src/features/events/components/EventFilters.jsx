@@ -65,8 +65,8 @@ export default function EventFilters({ filters, events, onApply, onReset }) {
   }
 
   return (
-    <form aria-label="Event search and filters" noValidate onSubmit={submit} className="space-y-4 rounded-lg border border-border bg-surface p-4 sm:p-5">
-      <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]">
+    <form aria-label="Event search and filters" noValidate onSubmit={submit} className="space-y-2.5 rounded-lg border border-border bg-surface p-3 sm:space-y-3 sm:p-4">
+      <div className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]">
         {field('name')}
         {field('venue')}
         <button type="submit" className="button-primary min-h-11 sm:col-span-2 lg:col-span-1">
@@ -84,7 +84,15 @@ export default function EventFilters({ filters, events, onApply, onReset }) {
         </button>
       </div>
       <div id={`${id}-advanced`} hidden={!expanded}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{advancedFields.map(field)}</div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))]">
+          {field('category')}
+          <fieldset className="grid min-w-0 grid-cols-2 gap-2 border-0 p-0 sm:col-span-2 lg:col-span-2">
+            <legend className="sr-only">Date range</legend>{field('startDate')}{field('endDate')}
+          </fieldset>
+          <fieldset className="grid min-w-0 grid-cols-2 gap-2 border-0 p-0 sm:col-span-2 lg:col-span-2">
+            <legend className="sr-only">Price range</legend>{field('minPrice')}{field('maxPrice')}
+          </fieldset>
+        </div>
         <p id={`${id}-dates`} className="mt-3 text-xs text-muted">Selected dates include the entire day in your local time zone.</p>
       </div>
       {Object.keys(errors).length > 0 && (

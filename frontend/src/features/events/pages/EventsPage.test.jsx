@@ -262,7 +262,7 @@ describe('Event catalog at /events', () => {
     }
 
     await eventCard();
-    expect(main.queryByRole('status')).not.toBeInTheDocument();
+    expect(main.getByRole('status')).toHaveTextContent(/1 upcoming event/i);
   });
 
   it('shows an empty catalog when the API returns an empty list', async () => {

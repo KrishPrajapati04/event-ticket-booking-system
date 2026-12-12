@@ -22,11 +22,11 @@ export default function EventCard({ event, featured = false, showBookingAction =
           <CategoryIcon size={15} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0 break-words">{label}</span>
         </p>
-        <h3 className={`mt-2 font-display leading-tight font-bold break-words tracking-tight text-ink ${featured ? 'text-2xl sm:text-3xl' : 'min-h-[2.5em] text-xl'}`}>
+        <h3 className={`mt-1.5 font-display leading-tight font-bold break-words tracking-tight text-ink ${featured ? 'text-2xl sm:text-3xl' : 'text-xl'}`}>
           <Link to={`/events/${event.id}`} state={{ event, inventoryVersion: getEventInventoryVersion() }}
             className="transition-colors hover:text-accent-strong">{event.name}</Link>
         </h3>
-        <div className="mt-3 space-y-1.5 text-sm text-muted">
+        <div className="mt-2 space-y-1 text-sm text-muted">
           <p className="flex items-start gap-2">
             <CalendarDays className="mt-0.5 shrink-0" size={16} aria-hidden="true" />
             <time dateTime={event.dateTime}>{eventDate.format(new Date(event.dateTime))}</time>
