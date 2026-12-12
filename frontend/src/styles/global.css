@@ -53,7 +53,7 @@
     outline: none;
   }
 
-  :where(.site-header, .site-footer, .auth-frame) :focus-visible {
+  :where(.site-header, .site-footer, .auth-frame, .explore-hero) :focus-visible {
     outline-color: var(--color-sky);
   }
 
@@ -94,6 +94,20 @@
   .button-primary:disabled {
     cursor: wait;
     opacity: 0.65;
+  }
+
+  .explore-hero::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    content: '';
+    background: linear-gradient(90deg, #0b1426 0%, rgb(11 20 38 / 88%) 40%, rgb(11 20 38 / 16%) 100%);
+  }
+
+  @media (width < 40rem) {
+    .explore-hero::before {
+      background: rgb(11 20 38 / 78%);
+    }
   }
 
   .auth-frame {

@@ -180,6 +180,26 @@ describe('Explore homepage', () => {
     expect(destination.searchParams.get('category')).toBe('Jazz & Blues');
   });
 
+  it('filters the catalog from an Explore category and restores all events when cleared', async () => {
+    replyWithEvents();
+    replyWithEvents();
+    renderExplore();
+
+    const categories = within(await screen.findByRole('region', { name: /categor/i }));
+    fireEvent.click(await categories.findByRole('link', { name: 'Jazz & Blues' }));
+
+    const results = within(await screen.findByRole('region', { name: 'Event results' }));
+    expect(results.getByRole('heading', { name: events[0].name })).toBeVisible();
+    expect(results.getByRole('heading', { name: events[2].name })).toBeVisible();
+    expect(results.queryByRole('heading', { name: events[1].name })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Clear category' }));
+
+    expect(await results.findByRole('heading', { name: events[1].name })).toBeVisible();
+    expect(screen.getByLabelText('Current route')).toHaveTextContent(/^\/events$/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('does not request protected event data for a signed-out visitor', () => {
     renderExplore({ signedIn: false });
 
