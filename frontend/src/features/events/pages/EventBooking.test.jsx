@@ -33,7 +33,10 @@ const booking = {
 const baseUrl = API_BASE_URL.replace(/\/+$/, '');
 const bookingUrl = `${baseUrl}/events/${event.id}/book`;
 const eventsUrl = `${baseUrl}/events`;
+const eventDetailsUrl = `${baseUrl}/events/${event.id}`;
 let fetchMock;
+let getDetail;
+let postBooking;
 
 function RouteObserver() {
   const { pathname } = useLocation();
@@ -41,6 +44,7 @@ function RouteObserver() {
 }
 
 function renderEvent(selectedEvent = event) {
+  getDetail.mockImplementation(() => Response.json({ event: selectedEvent }));
   render(
     <MemoryRouter initialEntries={[{ pathname: `/events/${event.id}`, state: { event: selectedEvent } }]}>
       <App />
@@ -64,7 +68,7 @@ function quantity() {
 }
 
 async function openDialog() {
-  const trigger = within(screen.getByRole('main')).getByRole('link', { name: 'Book tickets' });
+  const trigger = await within(screen.getByRole('main')).findByRole('link', { name: 'Book tickets' });
   fireEvent.click(trigger);
   expect(route()).toBe(`/events/${event.id}/book`);
   return await screen.findByRole('dialog', { name: /book tickets/i });
@@ -83,7 +87,7 @@ function successReply(record = booking) {
 }
 
 function availabilityReply(seatsAvailable) {
-  return Response.json({ events: [{ ...event, seatsAvailable }] });
+  return Response.json({ event: { ...event, seatsAvailable } });
 }
 
 function deferred() {
@@ -100,7 +104,16 @@ beforeEach(() => {
     token,
     user: { id: booking.userId, name: 'Alex Morgan', email: 'alex@example.test', role: 'USER' }
   });
-  fetchMock = vi.fn().mockRejectedValue(new Error('Unexpected booking request'));
+  getDetail = vi.fn(() => Response.json({ event }));
+  postBooking = vi.fn().mockRejectedValue(new Error('Unexpected booking submission'));
+  fetchMock = vi.fn(async (input, options) => {
+    const { method, url } = new Request(input, options);
+    if (method === 'GET' && url === eventsUrl) return Response.json({ events: [event] });
+    if (method === 'GET' && url === eventDetailsUrl) return getDetail();
+    if (method === 'POST' && url === bookingUrl) return postBooking();
+    if (method === 'GET' && url === `${baseUrl}/bookings/me`) return Response.json({ bookings: [] });
+    throw new Error(`Unexpected request: ${method} ${url}`);
+  });
   vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -123,7 +136,9 @@ describe('Event ticket booking dialog', () => {
     expect(dialog.getByText('Music')).toBeVisible();
     expect(dialog.getByText(/19\s+Aug/i, { selector: 'time' })).toHaveAttribute('datetime', event.dateTime);
     expect(quantity()).toHaveValue(1);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(getDetail).toHaveBeenCalledTimes(1);
+    expect(bookingRequests()).toHaveLength(0);
   });
 
   it('closes with Escape and restores focus to the booking trigger', async () => {
@@ -136,7 +151,9 @@ describe('Event ticket booking dialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(route()).toBe(`/events/${event.id}`);
     expect(within(screen.getByRole('main')).getByRole('link', { name: 'Book tickets' })).toHaveFocus();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(getDetail).toHaveBeenCalledTimes(1);
+    expect(bookingRequests()).toHaveLength(0);
   });
 
   it('closes using its accessible close control without sending a request', async () => {
@@ -178,10 +195,10 @@ describe('Event ticket booking dialog', () => {
   });
 
   it('posts only the requested ticket count using the signed-in session', async () => {
-    fetchMock.mockResolvedValueOnce(successReply());
-    fetchMock.mockResolvedValueOnce(availabilityReply(1));
+    postBooking.mockResolvedValueOnce(successReply());
     renderEvent();
     const dialog = within(await openDialog());
+    getDetail.mockResolvedValueOnce(availabilityReply(1));
     changeQuantity('2');
 
     submit(dialog);
@@ -196,10 +213,10 @@ describe('Event ticket booking dialog', () => {
   });
 
   it('confirms a successful booking with the server total and updates availability', async () => {
-    fetchMock.mockResolvedValueOnce(successReply({ ...booking, ticketPriceAtBooking: 1300.25, totalPrice: 2600.5 }));
-    fetchMock.mockResolvedValueOnce(availabilityReply(0));
+    postBooking.mockResolvedValueOnce(successReply({ ...booking, ticketPriceAtBooking: 1300.25, totalPrice: 2600.5 }));
     renderEvent();
     const dialog = within(await openDialog());
+    getDetail.mockResolvedValueOnce(availabilityReply(0));
     changeQuantity('2');
     submit(dialog);
 
@@ -213,9 +230,9 @@ describe('Event ticket booking dialog', () => {
     expect(myBookings).toHaveAttribute('href', '/bookings');
     const details = within(screen.getByRole('main'));
     expect(await details.findByText(/^0 seats available$/i)).toBeVisible();
-    const refresh = new Request(...fetchMock.mock.calls[1]);
+    const refresh = new Request(...fetchMock.mock.calls[2]);
     expect(refresh.method).toBe('GET');
-    expect(refresh.url).toBe(eventsUrl);
+    expect(refresh.url).toBe(eventDetailsUrl);
     expect(bookingRequests()).toHaveLength(1);
 
     fireEvent.click(myBookings);
@@ -224,11 +241,11 @@ describe('Event ticket booking dialog', () => {
 
   it('prevents duplicate submissions while the booking request is pending', async () => {
     const pending = deferred();
-    fetchMock.mockReturnValueOnce(pending.promise);
-    fetchMock.mockResolvedValueOnce(availabilityReply(2));
+    postBooking.mockReturnValueOnce(pending.promise);
     renderEvent();
     try {
       const dialog = within(await openDialog());
+      getDetail.mockResolvedValueOnce(availabilityReply(2));
       const confirm = dialog.getByRole('button', { name: 'Confirm booking' });
       fireEvent.click(confirm);
       expect(confirm).toBeDisabled();
@@ -242,18 +259,18 @@ describe('Event ticket booking dialog', () => {
   });
 
   it('handles a concurrent seat conflict and refreshes availability', async () => {
-    fetchMock.mockResolvedValueOnce(Response.json({ message: 'Event has started or has insufficient seats.' }, { status: 409 }));
-    fetchMock.mockResolvedValueOnce(availabilityReply(1));
+    postBooking.mockResolvedValueOnce(Response.json({ message: 'Event has started or has insufficient seats.' }, { status: 409 }));
     renderEvent();
     const dialog = within(await openDialog());
+    getDetail.mockResolvedValueOnce(availabilityReply(1));
     changeQuantity('2');
     submit(dialog);
 
     expect(await dialog.findByRole('alert')).toHaveTextContent(/seat|availability|sold out|conflict/i);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    const refresh = new Request(...fetchMock.mock.calls[1]);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    const refresh = new Request(...fetchMock.mock.calls[2]);
     expect(refresh.method).toBe('GET');
-    expect(refresh.url).toBe(eventsUrl);
+    expect(refresh.url).toBe(eventDetailsUrl);
     expect(refresh.headers.get('Authorization')).toBe(`Bearer ${token}`);
     expect(await dialog.findByText(/1 seat (?:available|left)/i)).toBeVisible();
     expect(screen.queryByText(/booking confirmed/i)).not.toBeInTheDocument();
@@ -261,8 +278,8 @@ describe('Event ticket booking dialog', () => {
 
     changeQuantity('1');
     expect(bookingRequests()).toHaveLength(1);
-    fetchMock.mockResolvedValueOnce(successReply({ ...booking, tickets: 1, totalPrice: 1299.5 }));
-    fetchMock.mockResolvedValueOnce(availabilityReply(0));
+    postBooking.mockResolvedValueOnce(successReply({ ...booking, tickets: 1, totalPrice: 1299.5 }));
+    getDetail.mockResolvedValueOnce(availabilityReply(0));
     submit(dialog);
 
     expect(await screen.findByRole('status', { name: /booking confirmed/i })).toBeVisible();
@@ -273,12 +290,12 @@ describe('Event ticket booking dialog', () => {
   it.each([
     ['sold out', { seatsAvailable: 0 }],
     ['started', { dateTime: now.toISOString() }]
-  ])('does not offer booking for a %s event', (_, changes) => {
+  ])('does not offer booking for a %s event', async (_, changes) => {
     renderEvent({ ...event, ...changes });
+    expect(await screen.findByRole('button', { name: /sold out|event started/i })).toBeDisabled();
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Book tickets' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /sold out|event started/i })).toBeDisabled();
     expect(bookingRequests()).toHaveLength(0);
   });
 
@@ -295,8 +312,6 @@ describe('Event ticket booking dialog', () => {
   });
 
   it('restores focus to the catalog booking link when the dialog was opened there', async () => {
-    fetchMock.mockResolvedValueOnce(availabilityReply(3));
-    fetchMock.mockResolvedValueOnce(availabilityReply(3));
     render(<MemoryRouter initialEntries={['/events']}><App /><RouteObserver /></MemoryRouter>);
     await screen.findByRole('heading', { name: event.name });
     const dialog = within(await openDialog());
@@ -309,17 +324,19 @@ describe('Event ticket booking dialog', () => {
   });
 
   it.each([
-    ['server', () => Response.json({ message: 'Internal server error.' }, { status: 500 })],
-    ['network', () => Promise.reject(new TypeError('Failed to fetch'))]
-  ])('shows a %s failure and keeps booking unconfirmed', async (_, reply) => {
-    fetchMock.mockImplementationOnce(reply);
+    ['server', () => Response.json({ message: 'Internal server error.' }, { status: 500 }), true],
+    ['network', () => Promise.reject(new TypeError('Failed to fetch')), false]
+  ])('shows a %s failure and keeps booking unconfirmed', async (_, reply, canRetry) => {
+    postBooking.mockImplementationOnce(reply);
     renderEvent();
     const dialog = within(await openDialog());
     submit(dialog);
 
     expect(await dialog.findByRole('alert')).toHaveTextContent(/unable|could not|failed|connection|try again/i);
     expect(screen.queryByText(/booking confirmed/i)).not.toBeInTheDocument();
-    expect(dialog.getByRole('button', { name: /confirm booking|book (?:tickets|now)/i })).toBeEnabled();
+    const submitButton = dialog.getByRole('button', { name: /confirm booking|book (?:tickets|now)/i });
+    if (canRetry) expect(submitButton).toBeEnabled();
+    else expect(submitButton).toBeDisabled();
     expect(bookingRequests()).toHaveLength(1);
   });
 

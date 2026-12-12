@@ -32,6 +32,7 @@ export default function MyBookingsPage() {
   const [selected, setSelected] = useState(null);
   const [cancelState, setCancelState] = useState('idle');
   const [cancelError, setCancelError] = useState('');
+  const [cancelUncertain, setCancelUncertain] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const historyRequest = useRef(null);
   const submitting = useRef(false);
@@ -103,6 +104,7 @@ export default function MyBookingsPage() {
     setSelected(booking);
     setCancelState('idle');
     setCancelError('');
+    setCancelUncertain(false);
     setAnnouncement('');
   }
 
@@ -130,6 +132,12 @@ export default function MyBookingsPage() {
       setCancelState('idle');
       void refreshHistory();
     } catch (error) {
+      if (error.uncertain) {
+        sessionStorage.setItem(`eventra.cancel.${selected.userId}`, selected.id);
+        setCancelUncertain(true);
+        setCancelError(error.message);
+        return;
+      }
       if (error.status === 409) invalidateEventInventory();
       if (!historyRequest.current) return;
       if (error.status === 409) {
@@ -210,8 +218,9 @@ export default function MyBookingsPage() {
       {selected && (
         <CancelBookingDialog booking={selected} pending={cancelState === 'pending'} error={cancelError}
           canConfirm={canConfirm} onConfirm={confirmCancellation}
-          onDismiss={() => { if (!submitting.current) setSelected(null); }} />
+          onDismiss={() => { setSelected(null); }} />
       )}
+      {cancelUncertain && <Link to="/bookings" className="text-sm font-semibold text-accent-strong underline">View My Bookings</Link>}
     </section>
   );
 }

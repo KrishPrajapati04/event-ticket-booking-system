@@ -54,6 +54,15 @@ function responseWithEvents(events) {
   return Response.json({ events });
 }
 
+function mockCatalogNavigation() {
+  fetchMock.mockImplementation(async (input, options) => {
+    const { method, url } = new Request(input, options);
+    if (method === 'GET' && url === eventsUrl) return responseWithEvents([event, laterEvent]);
+    if (method === 'GET' && url === `${eventsUrl}/${laterEvent.id}`) return Response.json({ event: laterEvent });
+    throw new Error(`Unexpected request: ${method} ${url}`);
+  });
+}
+
 async function eventCard(name = event.name) {
   const heading = await screen.findByRole('heading', { name });
   const article = heading.closest('article');
@@ -212,17 +221,18 @@ describe('Event catalog at /events', () => {
   });
 
   it('opens the selected event by ID', async () => {
-    fetchMock.mockResolvedValueOnce(responseWithEvents([event, laterEvent]));
+    mockCatalogNavigation();
     renderCatalog();
 
     const card = await eventCard(laterEvent.name);
     fireEvent.click(card.getByRole('link', { name: laterEvent.name }));
 
     await waitFor(() => expect(currentPath()).toBe(`/events/${laterEvent.id}`));
+    expect(await screen.findByRole('link', { name: 'Book tickets' })).toHaveAttribute('href', `/events/${laterEvent.id}/book`);
   });
 
   it('opens booking for the correct available event by ID', async () => {
-    fetchMock.mockResolvedValueOnce(responseWithEvents([event, laterEvent]));
+    mockCatalogNavigation();
     renderCatalog();
 
     const card = await eventCard(laterEvent.name);
@@ -232,6 +242,8 @@ describe('Event catalog at /events', () => {
     fireEvent.click(action);
 
     await waitFor(() => expect(currentPath()).toBe(`/events/${laterEvent.id}/book`));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Book tickets' }));
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Confirm booking' })).toBeEnabled());
   });
 
   it('announces loading while a pending request has no results', async () => {

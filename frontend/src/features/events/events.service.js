@@ -21,6 +21,14 @@ export async function getUpcomingEvents({ signal, filters = {} } = {}) {
   return result.events;
 }
 
+export async function getEventById(eventId, { signal } = {}) {
+  const result = await apiRequest(`/events/${encodeURIComponent(eventId)}`, { signal, cache: 'no-store' });
+  if (!result?.event || result.event.id !== eventId) {
+    throw new Error('The server returned an unexpected event response.');
+  }
+  return result.event;
+}
+
 export async function bookEvent(eventId, tickets) {
   const result = await apiRequest(`/events/${encodeURIComponent(eventId)}/book`, {
     method: 'POST',

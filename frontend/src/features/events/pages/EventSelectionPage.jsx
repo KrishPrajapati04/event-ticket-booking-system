@@ -1,42 +1,40 @@
-import { ArrowLeft, Ticket } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useMatch, useNavigate, useParams } from 'react-router';
 
 import EventBookingDialog from '../components/EventBookingDialog.jsx';
 import EventCard from '../components/EventCard.jsx';
-import { getEventInventoryVersion, getUpcomingEvents } from '../events.service.js';
+import { getEventById, getEventInventoryVersion, invalidateEventInventory } from '../events.service.js';
 
 export default function EventSelectionPage() {
   const { id } = useParams();
   const { state } = useLocation();
   const booking = Boolean(useMatch('/events/:id/book'));
   const initialEvent = state?.event?.id === id ? state.event : null;
-  const stale = Boolean(initialEvent && state.inventoryVersion !== undefined && state.inventoryVersion !== getEventInventoryVersion());
-  return <EventSelection key={id} id={id} initialEvent={initialEvent} stale={stale} booking={booking} bookingFrom={state?.bookingFrom} />;
+  return <EventSelection key={id} id={id} initialEvent={initialEvent} booking={booking} bookingFrom={state?.bookingFrom} />;
 }
 
-function EventSelection({ id, initialEvent, stale, booking, bookingFrom }) {
+function EventSelection({ id, initialEvent, booking, bookingFrom }) {
   const navigate = useNavigate();
   const [event, setEvent] = useState(initialEvent);
-  const [availability, setAvailability] = useState(stale ? 'loading' : 'ready');
+  const [availability, setAvailability] = useState('loading');
 
-  const readAvailability = useCallback(signal => getUpcomingEvents({ signal })
-    .then(events => {
+  const readAvailability = useCallback(signal => getEventById(id, { signal })
+    .then(updated => {
       if (signal?.aborted) return;
-      const updated = events.find(record => record.id === id);
-      if (updated) setEvent(updated);
-      setAvailability(updated ? 'ready' : 'unavailable');
+      setEvent(updated);
+      setAvailability('ready');
     })
-    .catch(() => {
-      if (!signal?.aborted) setAvailability('error');
+    .catch(error => {
+      if (signal?.aborted) return;
+      setAvailability(error.status === 404 ? 'unavailable' : 'error');
     }), [id]);
 
   useEffect(() => {
-    if (!stale) return;
     const controller = new AbortController();
     void readAvailability(controller.signal);
     return () => controller.abort();
-  }, [stale, readAvailability]);
+  }, [readAvailability]);
 
   function refreshAvailability() {
     setAvailability('loading');
@@ -45,6 +43,7 @@ function EventSelection({ id, initialEvent, stale, booking, bookingFrom }) {
 
   function onBooked(tickets) {
     setEvent(previous => ({ ...previous, seatsAvailable: Math.max(0, previous.seatsAvailable - tickets) }));
+    invalidateEventInventory();
   }
 
   function closeBooking() {
@@ -67,20 +66,21 @@ function EventSelection({ id, initialEvent, stale, booking, bookingFrom }) {
       <h1 id="selection-title" className="font-display text-3xl font-bold tracking-tight">Your selected event</h1>
       {event && <EventCard event={event} featured showBookingAction={canShowBookingAction} showAvailability={availability === 'ready'} />}
       {!event && (
-        <div className="flex items-start gap-3 border-l-2 border-accent bg-surface p-5 text-sm leading-relaxed text-muted" role="status">
-          <Ticket size={22} className="shrink-0 text-accent-strong" aria-hidden="true" />
-          <p>Choose an event from the catalog to view its details and ticket availability.</p>
+        <div className="flex items-start gap-3 border-l-2 border-accent bg-surface p-5 text-sm leading-relaxed text-muted"
+          role={availability === 'error' ? 'alert' : 'status'}>
+          <p>{availability === 'loading' ? 'Loading event details…' : availability === 'unavailable'
+            ? 'This event is unavailable or has already started.' : 'Could not load this event. Check your connection and try again.'}</p>
         </div>
+      )}
+      {availability === 'error' && (
+        <button type="button" onClick={refreshAvailability} className="min-h-11 font-semibold text-accent-strong underline">
+          Retry loading event
+        </button>
       )}
       {!booking && event && availability !== 'ready' && (
         <div className="text-sm text-muted">
-          {availability === 'loading' && <p role="status">Refreshing availability…</p>}
+          {availability === 'loading' && <p role="status">Verifying current event details…</p>}
           {availability === 'unavailable' && <p>This event is no longer available for booking.</p>}
-          {availability === 'error' && (
-            <button type="button" onClick={refreshAvailability} className="min-h-11 font-semibold text-accent-strong underline">
-              Refresh availability
-            </button>
-          )}
         </div>
       )}
       {booking && event && (

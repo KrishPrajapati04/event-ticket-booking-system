@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { getEventCategory } from '../eventCategories.js';
 import { eventDate, formatPaise, formatRupees, seatCount } from '../eventFormatting.js';
 import { bookEvent } from '../events.service.js';
+import { readSession } from '../../../lib/auth/session.js';
 import BookingReceipt from './BookingReceipt.jsx';
 import EventPoster from './EventPoster.jsx';
 
@@ -19,6 +20,7 @@ export default function EventBookingDialog({ event, availability, onClose, onBoo
   const [error, setError] = useState('');
   const [quantityError, setQuantityError] = useState('');
   const [booking, setBooking] = useState(null);
+  const [uncertain, setUncertain] = useState(false);
   const soldOut = event.seatsAvailable < 1;
   const unavailable = started || soldOut || availability === 'unavailable';
   const tickets = Number(quantity);
@@ -89,10 +91,17 @@ export default function EventBookingDialog({ event, availability, onClose, onBoo
     setQuantityError('');
     try {
       const receipt = await bookEvent(event.id, tickets);
+      sessionStorage.removeItem(`eventra.checkout.${readSession()?.user.id}`);
       setBooking(receipt);
       onBooked(receipt.tickets);
       void refreshAvailability();
     } catch (failure) {
+      if (failure.uncertain) {
+        sessionStorage.setItem(`eventra.checkout.${readSession()?.user.id}`, JSON.stringify({ eventId: event.id, tickets }));
+        setUncertain(true);
+        setError(failure.message);
+        return;
+      }
       if (failure.status === 409) {
         setError('Seat availability has changed. Check the latest availability before confirming another booking.');
         void refreshAvailability();
@@ -162,6 +171,7 @@ export default function EventBookingDialog({ event, availability, onClose, onBoo
           )}
           {quantityError && <p id={`${id}-quantity-error`} role="alert" className="text-sm text-danger">{quantityError}</p>}
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+          {uncertain && <a href="/bookings" className="text-sm font-semibold text-accent-strong underline">View My Bookings</a>}
           {pending && <p role="status" className="sr-only">Submitting your booking…</p>}
           {availability === 'loading' && <p role="status" className="text-sm text-muted">Checking current availability…</p>}
           {availability === 'error' && (
@@ -169,7 +179,7 @@ export default function EventBookingDialog({ event, availability, onClose, onBoo
               <button type="button" onClick={refreshAvailability} className="min-h-11 font-semibold text-accent-strong underline">Refresh availability</button>
             </p>
           )}
-          <button type="submit" disabled={pending || unavailable || availability !== 'ready'} aria-busy={pending}
+          <button type="submit" disabled={pending || uncertain || unavailable || availability !== 'ready'} aria-busy={pending}
             className="button-primary w-full">
             {pending ? 'Booking tickets…' : 'Confirm booking'}
           </button>

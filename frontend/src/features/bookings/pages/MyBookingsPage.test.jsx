@@ -47,7 +47,7 @@ const newlyCancelled = { ...confirmed, status: 'CANCELLED', cancelledAt: now.toI
 let fetchMock;
 
 function requestAt(index) {
-  return new Request(...fetchMock.mock.calls[index]);
+  return new Request(...fetchMock.mock.calls.at(index));
 }
 
 function historyReply(bookings = [confirmed, past, cancelled]) {
@@ -276,11 +276,23 @@ describe('My Bookings history and cancellation', () => {
   });
 
   it('refreshes inventory when returning to an event after cancellation', async () => {
-    fetchMock.mockResolvedValueOnce(Response.json({ events: [event] }));
-    fetchMock.mockResolvedValueOnce(historyReply());
-    fetchMock.mockResolvedValueOnce(cancellationReply());
-    fetchMock.mockResolvedValueOnce(historyReply([newlyCancelled, past, cancelled]));
-    fetchMock.mockResolvedValueOnce(Response.json({ events: [{ ...event, seatsAvailable: 8 }] }));
+    let isCancelled = false;
+    const detailsUrl = `${baseUrl}/events/${event.id}`;
+    fetchMock.mockImplementation(async (input, options) => {
+      const { method, url } = new Request(input, options);
+      if (method === 'GET' && url === `${baseUrl}/events`) return Response.json({ events: [event] });
+      if (method === 'GET' && url === detailsUrl) {
+        return Response.json({ event: { ...event, seatsAvailable: isCancelled ? 8 : 6 } });
+      }
+      if (method === 'GET' && url === historyUrl) {
+        return historyReply([isCancelled ? newlyCancelled : confirmed, past, cancelled]);
+      }
+      if (method === 'POST' && url === `${baseUrl}/bookings/${confirmed.id}/cancel`) {
+        isCancelled = true;
+        return cancellationReply();
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
 
     render(<MemoryRouter initialEntries={['/events']}><App /><BrowserBack /></MemoryRouter>);
     fireEvent.click(await main().findByRole('link', { name: event.name }));
@@ -294,7 +306,7 @@ describe('My Bookings history and cancellation', () => {
 
     expect(await main().findByText('8 seats available')).toBeVisible();
     expect(main().queryByText('6 seats available')).not.toBeInTheDocument();
-    expect(requestAt(4).url).toBe(`${baseUrl}/events`);
+    expect(requestAt(-1).url).toBe(detailsUrl);
   });
 
   it('shows a network error without marking the booking cancelled', async () => {
