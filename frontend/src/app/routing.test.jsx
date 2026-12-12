@@ -216,7 +216,7 @@ describe('Role-aware application navigation', () => {
     expect(readSession()).toEqual(session);
     fireEvent.click(screen.getByRole('link', { name: 'Back to explore' }));
     await expectPath('/');
-    expect(screen.getByRole('heading', { level: 1, name: 'Discover events.' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'Life happens live.' })).toBeVisible();
     expect(readSession()).toEqual(session);
   });
 });

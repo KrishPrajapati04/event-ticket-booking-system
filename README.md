@@ -12,4 +12,6 @@ A full-stack Event Ticket Booking System developed as part of the Incubyte Softw
 
 Currently under development.
 
+To populate a development database for Explore and the event catalog, follow the [demo event seeding guide](docs/demo-events.md).
+
 ## My AI Usage

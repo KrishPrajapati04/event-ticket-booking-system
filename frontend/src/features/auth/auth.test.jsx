@@ -103,7 +103,14 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   fetchMock = vi.fn().mockRejectedValue(new Error('Unexpected test request'));
-  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('fetch', (input, options) => {
+    const request = new Request(input, options);
+    const eventsUrl = `${API_BASE_URL.replace(/\/+$/, '')}/events`;
+    if (request.method === 'GET' && request.url === eventsUrl) {
+      return Promise.resolve(jsonResponse({ events: [] }));
+    }
+    return fetchMock(input, options);
+  });
 });
 
 afterEach(() => {

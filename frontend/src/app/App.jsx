@@ -8,6 +8,7 @@ import RegisterPage from '../features/auth/pages/RegisterPage.jsx';
 import MyBookingsPage from '../features/bookings/pages/MyBookingsPage.jsx';
 import DiscoveryPage from '../features/discovery/pages/DiscoveryPage.jsx';
 import EventsPage from '../features/events/pages/EventsPage.jsx';
+import EventSelectionPage from '../features/events/pages/EventSelectionPage.jsx';
 import AdminRoute from './guards/AdminRoute.jsx';
 import AuthenticatedRoute from './guards/AuthenticatedRoute.jsx';
 import PublicRoute from './guards/PublicRoute.jsx';
@@ -25,6 +26,9 @@ export default function App() {
           </Route>
           <Route element={<AuthenticatedRoute />}>
             <Route path="events" element={<EventsPage />} />
+            <Route path="events/:id" element={<EventSelectionPage />}>
+              <Route path="book" element={null} />
+            </Route>
             <Route path="bookings" element={<MyBookingsPage />} />
             <Route element={<AdminRoute />}>
               <Route path="admin/events" element={<AdminEventsPage />} />

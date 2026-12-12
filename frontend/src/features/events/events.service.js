@@ -1,0 +1,43 @@
+import { apiRequest } from '../../lib/api/client.js';
+import { readEventFilters, toApiFilters } from './eventFilters.js';
+
+let inventoryVersion = Date.now();
+
+export function getEventInventoryVersion() {
+  return inventoryVersion;
+}
+
+export function invalidateEventInventory() {
+  inventoryVersion += 1;
+}
+
+export async function getUpcomingEvents({ signal, filters = {} } = {}) {
+  const params = new URLSearchParams(toApiFilters(readEventFilters(new URLSearchParams(filters))));
+  const path = params.size ? `/events/search?${params}` : '/events';
+  const result = await apiRequest(path, { signal, cache: 'no-store' });
+  if (!Array.isArray(result?.events)) {
+    throw new Error('The server returned an unexpected events response.');
+  }
+  return result.events;
+}
+
+export async function getEventById(eventId, { signal } = {}) {
+  const result = await apiRequest(`/events/${encodeURIComponent(eventId)}`, { signal, cache: 'no-store' });
+  if (!result?.event || result.event.id !== eventId) {
+    throw new Error('The server returned an unexpected event response.');
+  }
+  return result.event;
+}
+
+export async function bookEvent(eventId, tickets) {
+  const result = await apiRequest(`/events/${encodeURIComponent(eventId)}/book`, {
+    method: 'POST',
+    body: { tickets }
+  });
+  const booking = result?.booking;
+  if (booking?.status !== 'CONFIRMED' || !booking.id || booking.eventId !== eventId ||
+      booking.tickets !== tickets || !Number.isFinite(booking.totalPrice) || booking.totalPrice < 0) {
+    throw new Error('Unable to verify the booking. Check My Bookings before trying again.');
+  }
+  return booking;
+}

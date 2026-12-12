@@ -53,7 +53,7 @@
     outline: none;
   }
 
-  :where(.site-header, .site-footer, .auth-frame) :focus-visible {
+  :where(.site-header, .site-footer, .auth-frame, .explore-hero) :focus-visible {
     outline-color: var(--color-sky);
   }
 
@@ -94,6 +94,107 @@
   .button-primary:disabled {
     cursor: wait;
     opacity: 0.65;
+  }
+
+  .category-link {
+    display: inline-flex;
+    min-height: 2.75rem;
+    max-width: 100%;
+    align-items: center;
+    gap: 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.875rem;
+    background: var(--color-surface);
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+  }
+
+  .filter-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.25rem;
+    padding: 0.625rem 0.75rem;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-size: 0.875rem;
+    transition: border-color 160ms ease;
+  }
+
+  .filter-input:hover,
+  .filter-input:focus {
+    border-color: var(--color-accent);
+  }
+
+  .filter-input[aria-invalid='true'] {
+    border-color: var(--color-danger);
+  }
+
+  .category-link:hover,
+  .category-link[aria-current='page'] {
+    border-color: var(--color-accent-strong);
+    background: var(--color-deep);
+    color: var(--color-on-dark);
+  }
+
+  .event-card {
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+  }
+
+  .event-card:focus-within {
+    border-color: var(--color-accent);
+  }
+
+  .event-poster-image {
+    transition: transform 280ms ease;
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .event-card:hover {
+      border-color: var(--color-field-border);
+      box-shadow: 0 6px 18px rgb(11 20 38 / 7%);
+    }
+
+    .event-card:hover .event-poster-image {
+      transform: scale(1.025);
+    }
+  }
+
+  .booking-dialog {
+    width: min(calc(100% - 2rem), 42rem);
+    max-height: calc(100dvh - 2rem);
+  }
+
+  .event-booking {
+    width: 100%;
+    min-height: 2.75rem;
+    padding-block: 0.625rem;
+  }
+
+  .event-booking:disabled {
+    cursor: not-allowed;
+    border-color: var(--color-border);
+    background: var(--color-canvas);
+    color: var(--color-muted);
+    opacity: 1;
+  }
+
+  .explore-hero::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    content: '';
+    background: linear-gradient(90deg, #0b1426 0%, rgb(11 20 38 / 88%) 40%, rgb(11 20 38 / 16%) 100%);
+  }
+
+  @media (width < 40rem) {
+    .explore-hero::before {
+      background: rgb(11 20 38 / 78%);
+    }
   }
 
   .auth-frame {
