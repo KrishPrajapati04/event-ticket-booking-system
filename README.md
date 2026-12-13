@@ -4,6 +4,15 @@ Eventra is a full-stack event ticket booking application developed for the Incub
 
 The project focuses on reliable booking operations, role-based access control, meaningful automated tests and a responsive user experience.
 
+## Live application
+
+- **Frontend:** [Eventra](https://eventra-tawny-chi.vercel.app)
+- **Backend health check:** [API health](https://eventra-backend-jmac.onrender.com/api/health)
+
+The frontend is hosted on Vercel, the Express API on Render, and the database on MongoDB Atlas. The deployed application uses a separate database from local development and automated testing. The events are fictional demo data; no real payments or ticket purchases are processed.
+
+Register a customer account to explore the application. The admin workspace is available to users with the administrator role. Admin credentials are not published in this repository. The free backend instance may take some time to respond after inactivity.
+
 ## Features
 
 ### Customer experience
@@ -136,17 +145,8 @@ Use the email and password configured in `backend/.env` to sign in as the initia
 
 The administrator seed is intended to be idempotent. Changing `ADMIN_PASSWORD` in the environment does not reset an existing account's stored password.
 
-### 5. Populate demo events (optional)
 
-To populate the development catalog with sample events, follow the [demo event seeding guide](docs/demo-events.md). The backend provides the following script:
-
-```bash
-NODE_ENV=development npm --prefix backend run seed:events
-```
-
-Use the development database and follow the safety requirements in the seeding guide. Demo events are optional; an administrator can also create events through the UI.
-
-### 6. Start the application
+### 5. Start the application
 
 Open two terminals in the repository root.
 
@@ -190,7 +190,7 @@ Protected endpoints require the `Authorization: Bearer <token>` header. Administ
 
 The event-details endpoint is an additional endpoint supporting direct navigation and page refresh in the SPA.
 
-See the [API reference](docs/api-reference.md) for request examples and response details.
+
 
 ## Business rules
 
@@ -240,29 +240,24 @@ npm --prefix frontend run build
 
 **Total: 419 passing tests across 29 test files.**
 
-For the detailed results and testing limitations, see the [test report](docs/test-report.md).
+For the detailed results and testing limitations, see the [test report](test-report.md).
 
 ## Application screenshots
 
-<!--
-Documentation checklist: replace this comment with the final screenshot gallery once the images have been saved in docs/screenshots/. Use the actual filenames. Suggested examples:
+### Customer Dashboard
 
-### Customer experience
-![Explore homepage](docs/screenshots/user-explore.png)
-![Event catalog](docs/screenshots/user-events.png)
-![Ticket booking](docs/screenshots/user-booking.png)
-![Booking history](docs/screenshots/user-my-bookings.png)
+![Customer Dashboard](screenshots/user_home_page1.png)
 
-### Administrator experience
-![Admin overview](docs/screenshots/admin-overview.png)
-![Event management](docs/screenshots/admin-manage-events.png)
-![Create event](docs/screenshots/admin-create-event.png)
-![Edit event](docs/screenshots/admin-edit-event.png)
-![Add seats](docs/screenshots/admin-add-seats.png)
+### Event Catalog
 
-### Responsive layout
-![Mobile view](docs/screenshots/mobile-view.png)
--->
+![Event Catalog](screenshots/user_events_page.png)
+
+### Manage Events
+
+![Manage Events](screenshots/admin_manage_events.png)
+
+[View all application screenshots](screenshots/)
+
 
 ## My AI Usage
 
@@ -275,3 +270,5 @@ I used **ChatGPT** and **OpenAI Codex** during the development of Eventra.
 - **ChatGPT:** helped me understand the assessment requirements, plan the development phases, design the API and database structure, reason about booking concurrency, prepare implementation prompts, review test failures, evaluate frontend screenshots and organize documentation.
 - **Codex:** assisted with writing implementation code and automated tests, debugging failures, refining frontend components and styles, and running verification commands.
 
+## My reflection on AI workflow
+-Using AI helped me speed up development, understand technical concepts, identify edge cases and resolve errors. It also helped me improve my understanding of test-driven development, concurrent booking operations and frontend development.
