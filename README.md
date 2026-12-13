@@ -57,7 +57,6 @@ The React single-page application communicates with the backend through a REST A
 
 MongoDB transactions and conditional inventory updates protect booking and cancellation operations against concurrent requests. Booking records retain their original ticket price, and timestamps are stored in UTC.
 
-See [Architecture](docs/architecture.md) for a more detailed explanation of the design decisions.
 
 ## Getting started
 
