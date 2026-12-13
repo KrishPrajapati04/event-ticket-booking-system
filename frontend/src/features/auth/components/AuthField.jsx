@@ -28,7 +28,7 @@ export default function AuthField({ name, label, type = 'text', hint, error, onC
             aria-label={visible ? 'Hide password' : 'Show password'}
             aria-pressed={visible}
             onClick={() => setVisible(value => !value)}
-            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-sm text-muted-on-dark transition-colors hover:text-sky"
+            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-lg text-muted transition-colors hover:text-accent-strong"
           >
             {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
           </button>

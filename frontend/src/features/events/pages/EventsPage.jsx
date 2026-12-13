@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { X } from 'lucide-react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 
 import CategoryNavigation from '../components/CategoryNavigation.jsx';
 import EventCard from '../components/EventCard.jsx';
@@ -45,18 +45,10 @@ export default function EventsPage() {
   }
 
   return (
-    <section aria-labelledby="catalog-title" className="space-y-5 pt-8 pb-12 sm:pt-10">
+    <section aria-labelledby="catalog-title" className="space-y-3 pt-5 pb-10 sm:space-y-4 sm:pt-6">
       <header>
         <h1 id="catalog-title" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">Upcoming events</h1>
-        <p className="mt-2 text-sm text-muted">Find your next live experience. Make it a date.</p>
-        {filters.category && (
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 text-sm text-muted">
-            <Link to={{ pathname: '/events', search: new URLSearchParams(withoutFilter('category')).toString() }}
-              className="inline-flex min-h-11 items-center font-semibold text-accent-strong hover:underline">
-              Clear category
-            </Link>
-          </div>
-        )}
+        <p className="mt-2 text-sm text-muted">Search by name or venue, or browse by category.</p>
       </header>
       <EventFilters key={searchParams.toString()} filters={filters} events={allEvents} onApply={apply} onReset={() => apply({})} />
       <CategoryNavigation events={allEvents} selectedCategory={filters.category ?? ''} filters={filters} />

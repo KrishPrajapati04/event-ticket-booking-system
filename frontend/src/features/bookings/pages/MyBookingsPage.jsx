@@ -179,12 +179,12 @@ export default function MyBookingsPage() {
       {announcement && <p role="status" className="rounded-md border border-border bg-surface px-4 py-3 text-sm font-semibold">{announcement}</p>}
       {bookings && (
         <>
-          <div role="tablist" aria-label="Booking history" className="flex flex-wrap gap-1 rounded-lg border border-border bg-surface p-1.5">
+          <div role="tablist" aria-label="Booking history" className="flex flex-wrap gap-1 border-b border-border pb-1">
             {tabs.map(({ key, label }, index) => (
               <button key={key} ref={element => { tabButtons.current[key] = element; }} id={`${id}-${key}`}
                 type="button" role="tab" aria-selected={tab === key} aria-controls={`${id}-${key}-panel`} tabIndex={tab === key ? 0 : -1}
                 onClick={() => setTab(key)} onKeyDown={event => handleTabKey(event, index)}
-                className="min-h-11 flex-1 rounded-md px-3 text-sm font-semibold text-muted hover:bg-canvas aria-selected:bg-deep aria-selected:text-on-dark">
+                className="min-h-10 rounded-lg px-3 text-sm font-semibold text-muted transition-colors duration-150 hover:bg-canvas aria-selected:bg-selected aria-selected:text-accent-strong">
                 {label}
               </button>
             ))}
@@ -196,7 +196,7 @@ export default function MyBookingsPage() {
                 <ul className="space-y-4">
                   {visibleBookings.map(booking => (
                     <li key={booking.id}>
-                      <BookingCard booking={booking} canCancel={booking.status === 'CONFIRMED' && startsAt(booking) > now}
+                      <BookingCard booking={booking} now={now} canCancel={booking.status === 'CONFIRMED' && startsAt(booking) > now}
                         onCancel={event => openCancellation(booking, event.currentTarget)} />
                     </li>
                   ))}

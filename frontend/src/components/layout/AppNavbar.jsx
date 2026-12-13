@@ -2,6 +2,7 @@ import { Menu, Ticket, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../../features/auth/context/useAuth.js';
+import { useScrolled } from './useScrolled.js';
 
 function NavigationItems({ user, isAuthPage, mobile = false, onNavigate, onLogout }) {
   const links = [
@@ -19,12 +20,12 @@ function NavigationItems({ user, isAuthPage, mobile = false, onNavigate, onLogou
         </NavLink>
       ))}
       {user ? (
-        <div className={mobile ? 'mt-4 border-t border-border-on-dark px-4 pt-4' : 'flex items-center gap-5 border-l border-border-on-dark pl-6'}>
-          <span className={`block truncate text-sm text-muted-on-dark ${mobile ? 'mb-1' : 'max-w-32'}`}>{user.name}</span>
-          <button type="button" onClick={onLogout} className="min-h-11 text-sm font-medium text-on-dark transition-colors hover:text-sky">Log out</button>
+        <div className={mobile ? 'mt-3 border-t border-border-on-dark px-4 pt-4' : 'flex items-center gap-3 border-l border-border-on-dark pl-6'}>
+          <span className={`block truncate text-sm text-muted-on-dark ${mobile ? 'mb-1' : 'max-w-36'}`}>{user.name}</span>
+          <button type="button" onClick={onLogout} className="min-h-11 text-sm font-medium text-on-dark transition-colors hover:text-sky">Sign out</button>
         </div>
       ) : !isAuthPage && (
-        <Link to="/login" onClick={onNavigate} className={`flex min-h-11 items-center text-sm font-semibold text-on-dark transition-colors ${mobile ? 'px-4 hover:text-sky' : 'rounded-sm bg-accent px-5 hover:bg-accent-strong'}`}>Sign in</Link>
+        <Link to="/login" onClick={onNavigate} className={`flex min-h-11 items-center text-sm font-semibold text-on-dark transition-colors ${mobile ? 'px-4 hover:text-sky' : 'rounded-lg bg-accent px-5 hover:bg-accent-strong'}`}>Sign in</Link>
       )}
     </>
   );
@@ -38,6 +39,7 @@ export default function AppNavbar() {
   const toggleRef = useRef(null);
   const headerRef = useRef(null);
   const menuId = useId();
+  const scrolled = useScrolled();
   const isAuthPage = pathname === '/login' || pathname === '/register';
 
   function closeMenu() { setMenuOpen(false); }
@@ -69,7 +71,7 @@ export default function AppNavbar() {
 
   const navigationProps = { user, isAuthPage, onNavigate: closeMenu, onLogout: handleLogout };
   return (
-    <header ref={headerRef} className="site-header border-b border-border-on-dark bg-midnight text-on-dark">
+    <header ref={headerRef} className={`site-header sticky top-0 z-30 border-b border-border-on-dark bg-midnight text-on-dark transition-shadow duration-150 ${scrolled ? 'shadow-md' : ''}`}>
       <div className="page-container flex min-h-18 items-center justify-between gap-6">
         <Link to="/" onClick={closeMenu} aria-label="Eventra home" className="inline-flex items-center gap-2.5">
           <span className="flex size-8 items-center justify-center rounded-sm bg-accent"><Ticket aria-hidden="true" className="size-5 text-on-dark" strokeWidth={1.8} /></span>

@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { getEventCategory } from '../eventCategories.js';
 
-export default function EventPoster({ event, className = '', loading = 'lazy' }) {
+export default function EventPoster({ event, className = '', loading = 'lazy', compact = false }) {
   const [failedUrl, setFailedUrl] = useState(null);
   const source = event.imageUrl?.trim();
   const hasPoster = source && source !== failedUrl;
@@ -24,9 +24,9 @@ export default function EventPoster({ event, className = '', loading = 'lazy' })
         <>
           <img src={fallbackUrl} alt="" loading={loading} decoding="async"
             className="event-poster-image absolute inset-0 size-full object-cover opacity-25" />
-          <span className="absolute inset-0 grid place-content-center justify-items-center gap-2 p-4 text-center text-xs font-medium text-on-dark">
+          <span className={`absolute inset-0 grid place-content-center justify-items-center gap-2 text-center text-xs font-medium text-on-dark ${compact ? 'p-1' : 'p-4'}`}>
             <ImageOff size={22} aria-hidden="true" />
-            Poster unavailable
+            <span className={compact ? 'sr-only' : undefined}>Poster unavailable</span>
           </span>
         </>
       )}

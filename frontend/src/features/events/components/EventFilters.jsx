@@ -65,7 +65,7 @@ export default function EventFilters({ filters, events, onApply, onReset }) {
   }
 
   return (
-    <form aria-label="Event search and filters" noValidate onSubmit={submit} className="space-y-2.5 rounded-lg border border-border bg-surface p-3 sm:space-y-3 sm:p-4">
+    <form aria-label="Event search and filters" noValidate onSubmit={submit} className="space-y-2.5 rounded-lg border border-border bg-surface p-3 sm:space-y-2 sm:p-3">
       <div className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]">
         {field('name')}
         {field('venue')}
@@ -73,18 +73,18 @@ export default function EventFilters({ filters, events, onApply, onReset }) {
           <Search size={17} aria-hidden="true" /> Search events
         </button>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <button type="button" aria-expanded={expanded} aria-controls={`${id}-advanced`} onClick={() => setExpanded(value => !value)}
-          className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent-strong hover:underline">
+          className="inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-muted hover:underline">
           <SlidersHorizontal size={16} aria-hidden="true" /> Advanced filters
           <ChevronDown size={15} aria-hidden="true" className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
         </button>
-        <button type="button" onClick={reset} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted hover:text-ink">
+        <button type="button" onClick={reset} className="inline-flex min-h-9 items-center gap-2 text-sm font-medium text-muted hover:text-ink">
           <RotateCcw size={15} aria-hidden="true" /> Reset filters
         </button>
       </div>
       <div id={`${id}-advanced`} hidden={!expanded}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))]">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))]">
           {field('category')}
           <fieldset className="grid min-w-0 grid-cols-2 gap-2 border-0 p-0 sm:col-span-2 lg:col-span-2">
             <legend className="sr-only">Date range</legend>{field('startDate')}{field('endDate')}
@@ -93,7 +93,7 @@ export default function EventFilters({ filters, events, onApply, onReset }) {
             <legend className="sr-only">Price range</legend>{field('minPrice')}{field('maxPrice')}
           </fieldset>
         </div>
-        <p id={`${id}-dates`} className="mt-3 text-xs text-muted">Selected dates include the entire day in your local time zone.</p>
+        <p id={`${id}-dates`} className="mt-2 text-xs text-muted">Selected dates include the entire day in your local time zone.</p>
       </div>
       {Object.keys(errors).length > 0 && (
         <div id={`${id}-errors`} role="alert" className="border-l-2 border-danger pl-3 text-sm text-danger">

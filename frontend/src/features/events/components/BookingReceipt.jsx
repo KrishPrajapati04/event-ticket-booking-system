@@ -5,10 +5,10 @@ import { formatRupees } from '../eventFormatting.js';
 
 export default function BookingReceipt({ booking, event, titleId }) {
   return (
-    <div className="space-y-5 p-5 sm:p-7">
-      <div role="status" aria-labelledby={titleId} className="overflow-hidden rounded-lg border border-border bg-canvas">
-        <div className="flex items-center gap-3 bg-deep px-5 py-4 text-on-dark">
-          <Check size={20} aria-hidden="true" />
+    <div className="space-y-4 p-4 sm:p-6">
+      <div role="status" aria-labelledby={titleId} className="overflow-hidden rounded-xl border border-border bg-surface">
+        <div className="flex items-center gap-3 bg-selected px-5 py-3 text-ink">
+          <Check className="text-success" size={20} aria-hidden="true" />
           <p className="break-words font-display text-lg font-bold">{event.name}</p>
         </div>
         <dl className="grid grid-cols-2 gap-4 p-5 text-sm">

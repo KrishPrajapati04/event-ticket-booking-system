@@ -193,7 +193,7 @@ describe('Explore homepage', () => {
     expect(results.getByRole('heading', { name: events[2].name })).toBeVisible();
     expect(results.queryByRole('heading', { name: events[1].name })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('link', { name: 'Clear category' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove category filter' }));
 
     expect(await results.findByRole('heading', { name: events[1].name })).toBeVisible();
     expect(screen.getByLabelText('Current route')).toHaveTextContent(/^\/events$/);

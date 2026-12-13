@@ -18,3 +18,13 @@ export function formatPaise(paise) {
   const rupees = wholeRupees.format((paise - fraction) / 100);
   return fraction ? `${rupees}.${String(fraction).padStart(2, '0')}` : rupees;
 }
+
+// Five or fewer remaining seats use the low-inventory colour across event views.
+export function availabilityTone(seats) {
+  if (seats === 0) return 'text-muted';
+  return seats <= 5 ? 'text-warning' : 'text-success';
+}
+
+export function eventPrice(price) {
+  return price === 0 ? 'Free' : formatRupees(price);
+}

@@ -22,7 +22,7 @@ function ExploreHero() {
           Discover experiences worth showing up for.
         </p>
         <Link to="/events" className="button-primary mt-5 sm:mt-6">
-          Explore Events <ArrowRight size={18} aria-hidden="true" />
+          Explore events <ArrowRight size={18} aria-hidden="true" />
         </Link>
       </div>
       <a
@@ -56,9 +56,9 @@ function ExploreEvents() {
       </section>
       <section aria-label="Upcoming events" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-x-4">
-          <h2 className="font-display text-xl font-bold tracking-tight sm:text-2xl">Coming Up Next</h2>
+          <h2 className="font-display text-xl font-bold tracking-tight sm:text-2xl">Coming up next</h2>
           <Link to="/events" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent-strong hover:underline">
-            View All Events <ArrowRight size={16} aria-hidden="true" />
+            View all events <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </div>
         {upcoming.length ? (
@@ -77,7 +77,7 @@ export default function DiscoveryPage() {
   const { user } = useAuth();
 
   return (
-    <div className="space-y-5 pt-4 pb-10 sm:pt-5 sm:pb-12">
+    <div className="space-y-6 pt-4 pb-10 sm:pt-5 sm:pb-12">
       <ExploreHero />
       {user && <ExploreEvents key={user.id} />}
     </div>

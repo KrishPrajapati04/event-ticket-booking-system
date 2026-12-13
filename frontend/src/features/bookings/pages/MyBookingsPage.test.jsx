@@ -84,6 +84,20 @@ async function loaded() {
   await main().findByRole('heading', { name: event.name });
 }
 
+it('copies the booking reference and identifies past confirmed events', async () => {
+  const writeText = vi.fn().mockResolvedValue();
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  fetchMock.mockResolvedValue(historyReply());
+  renderHistory();
+  await loaded();
+  expect(bookingCard(past.event.name).getByText('Past event')).toBeVisible();
+  expect(bookingCard(past.event.name).getByText('Confirmed')).toBeVisible();
+  expect(bookingCard(event.name).queryByText('Past event')).not.toBeInTheDocument();
+  fireEvent.click(bookingCard(event.name).getByRole('button', { name: 'Copy booking reference' }));
+  await waitFor(() => expect(bookingCard(event.name).getByText('Copied')).toBeVisible());
+  expect(writeText).toHaveBeenCalledWith(confirmed.id);
+});
+
 function chooseTab(name) {
   fireEvent.click(main().getByRole('tab', { name }));
 }

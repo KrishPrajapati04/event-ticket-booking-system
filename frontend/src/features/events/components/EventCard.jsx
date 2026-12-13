@@ -2,7 +2,7 @@ import { CalendarDays, MapPin } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { getEventCategory } from '../eventCategories.js';
-import { eventDate, formatRupees, seatCount } from '../eventFormatting.js';
+import { availabilityTone, eventDate, eventPrice, seatCount } from '../eventFormatting.js';
 import { getEventInventoryVersion } from '../events.service.js';
 import EventBookingAction from './EventBookingAction.jsx';
 import EventPoster from './EventPoster.jsx';
@@ -11,7 +11,7 @@ export default function EventCard({ event, featured = false, showBookingAction =
   const { label, icon: CategoryIcon } = getEventCategory(event.category);
 
   return (
-    <article className={`event-card grid h-full min-w-0 grid-rows-[auto_1fr] overflow-hidden rounded-lg border border-border bg-surface ${featured ? 'md:grid-cols-[1.05fr_1fr] md:grid-rows-1' : ''}`}>
+    <article className={`event-card grid h-full min-w-0 grid-rows-[auto_1fr] overflow-hidden rounded-xl shadow-sm border border-border bg-surface ${featured ? 'md:grid-cols-[1.05fr_1fr] md:grid-rows-1' : ''}`}>
       <EventPoster
         event={event}
         loading={featured ? 'eager' : 'lazy'}
@@ -38,8 +38,8 @@ export default function EventCard({ event, featured = false, showBookingAction =
         </div>
         <div className="mt-auto pt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-border pt-3">
-            <p className="text-lg font-semibold text-ink">{event.ticketPrice === 0 ? 'Free' : formatRupees(event.ticketPrice)}</p>
-            {showAvailability && <p className="text-xs font-medium text-muted">{' '}{seatCount.format(event.seatsAvailable)} {event.seatsAvailable === 1 ? 'seat' : 'seats'} available</p>}
+            <p className="text-lg font-semibold text-ink">{eventPrice(event.ticketPrice)}</p>
+            {showAvailability && <p className={`text-xs font-medium ${availabilityTone(event.seatsAvailable)}`}>{' '}{seatCount.format(event.seatsAvailable)} {event.seatsAvailable === 1 ? 'seat' : 'seats'} available</p>}
           </div>
           {showBookingAction && <div className="mt-3"><EventBookingAction event={event} /></div>}
         </div>

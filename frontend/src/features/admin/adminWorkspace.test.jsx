@@ -39,8 +39,8 @@ describe('Eventra admin workspace', () => {
     const main = within(document.querySelector('.admin-workspace main'));
     expect(main.getByText('Upcoming events').nextElementSibling).toHaveTextContent('2');
     expect(main.getByText('Available seats').nextElementSibling).toHaveTextContent('15');
-    expect(main.getByText('Sold out').nextElementSibling).toHaveTextContent('1');
-    expect(main.getByText('Upcoming events only')).toBeVisible();
+    expect(main.getByText('Sold-out events').nextElementSibling).toHaveTextContent('1');
+    expect(main.getByText('Manage your upcoming events and ticket inventory.')).toBeVisible();
   });
 
   it('filters management events by search, category and availability and resets them', async () => {
@@ -62,13 +62,36 @@ describe('Eventra admin workspace', () => {
     expect(await screen.findByRole('table')).toBeVisible();
     const nav = within(screen.getByRole('navigation', { name: 'Admin navigation' }));
     expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/admin');
-    expect(nav.getByRole('link', { name: 'Create Event' })).toHaveAttribute('href', '/admin/events/new');
+    expect(nav.getByRole('link', { name: 'Create event' })).toHaveAttribute('href', '/admin/events/new');
     expect(screen.queryByRole('link', { name: /my bookings/i })).not.toBeInTheDocument();
     const firstEventRow = within(screen.getByRole('row', { name: /Blue Hour Live/ }));
     fireEvent.click(firstEventRow.getByText('Manage'));
-    expect(firstEventRow.getByRole('link', { name: 'View Details' })).toBeVisible();
-    expect(firstEventRow.getByRole('link', { name: 'Edit Event' })).toHaveAttribute('href', `/admin/events/${events[0].id}/edit`);
-    expect(firstEventRow.getByRole('button', { name: 'Add Seats' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'View details' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Edit event' })).toHaveAttribute('href', `/admin/events/${events[0].id}/edit`);
+    expect(screen.getByRole('button', { name: 'Add seats' })).toBeVisible();
+  });
+
+  it('closes the floating menu with Escape and restores focus to its trigger', async () => {
+    renderAdmin('/admin/events');
+    const row = within(await screen.findByRole('row', { name: /Blue Hour Live/ }));
+    const trigger = row.getByRole('button', { name: 'Manage' });
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    const link = screen.getByRole('link', { name: 'View details' });
+    const menu = link.parentElement;
+    expect(link).toHaveFocus();
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'View details' })).not.toBeInTheDocument();
+    expect(menu).toHaveAttribute('inert');
+    expect(menu).toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(screen.getByRole('link', { name: 'View details' })).toBeVisible();
+    await new Promise(resolve => setTimeout(resolve, 180));
+    expect(screen.getByRole('link', { name: 'View details' })).toBeVisible();
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    await waitFor(() => expect(menu).not.toBeInTheDocument());
   });
 
   it('adds seats once, validates the quantity and refreshes the event list', async () => {
@@ -83,10 +106,10 @@ describe('Eventra admin workspace', () => {
     renderAdmin('/admin/events');
     const row = within(await screen.findByRole('row', { name: /Blue Hour Live/ }));
     fireEvent.click(row.getByText('Manage'));
-    fireEvent.click(row.getByRole('button', { name: 'Add Seats' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add seats' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Add seats' }));
     const input = await dialog.findByLabelText('Additional Seats');
-    const confirm = dialog.getByRole('button', { name: 'Confirm add seats' });
+    const confirm = dialog.getByRole('button', { name: /^(Add seats|Add [0-9,]+ seats?)$/i });
     for (const value of ['0', '-1', '1.5', '9007199254740992']) {
       fireEvent.change(input, { target: { value } });
       expect(confirm).toBeDisabled();
@@ -116,15 +139,15 @@ describe('Eventra admin workspace', () => {
     });
     renderAdmin('/admin/events');
     const row = within(await screen.findByRole('row', { name: /Blue Hour Live/ }));
-    fireEvent.click(row.getByText('Manage')); fireEvent.click(row.getByRole('button', { name: 'Delete Event' }));
+    fireEvent.click(row.getByText('Manage')); fireEvent.click(screen.getByRole('button', { name: 'Delete event' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Delete event?' }));
     expect(dialog.getByText('Blue Hour Live')).toBeVisible();
     await dialog.findByText(/Current availability: 15 seats/);
-    fireEvent.click(dialog.getByRole('button', { name: 'Confirm deletion' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete event' }));
     expect(await dialog.findByRole('alert')).toHaveTextContent('confirmed bookings');
     expect(screen.getByRole('row', { name: /Blue Hour Live/ })).toBeVisible();
     conflict = false;
-    fireEvent.click(dialog.getByRole('button', { name: 'Confirm deletion' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete event' }));
     await waitFor(() => expect(screen.queryByRole('row', { name: /Blue Hour Live/ })).not.toBeInTheDocument());
     expect(screen.getByText('Event removed from upcoming events.')).toBeVisible();
   });
@@ -133,12 +156,12 @@ describe('Eventra admin workspace', () => {
     fetch.mockImplementation((url, options) => options.method === 'POST' ? Promise.reject(new TypeError('network')) : Promise.resolve(Response.json(url.endsWith(`/events/${events[0].id}`) ? { event: events[0] } : { events })));
     renderAdmin('/admin/events');
     const row = within(await screen.findByRole('row', { name: /Blue Hour Live/ }));
-    fireEvent.click(row.getByText('Manage')); fireEvent.click(row.getByRole('button', { name: 'Add Seats' }));
+    fireEvent.click(row.getByText('Manage')); fireEvent.click(screen.getByRole('button', { name: 'Add seats' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Add seats' }));
     fireEvent.change(await dialog.findByLabelText('Additional Seats'), { target: { value: '2' } });
-    fireEvent.click(dialog.getByRole('button', { name: 'Confirm add seats' }));
+    fireEvent.click(dialog.getByRole('button', { name: /^(Add seats|Add [0-9,]+ seats?)$/i }));
     expect(await dialog.findByRole('alert')).toHaveTextContent('uncertain');
-    expect(dialog.getByRole('button', { name: 'Confirm add seats' })).toBeDisabled();
+    expect(dialog.getByRole('button', { name: /^(Add seats|Add [0-9,]+ seats?)$/i })).toBeDisabled();
     fireEvent.click(dialog.getByRole('button', { name: 'Refresh event list' }));
     expect(await screen.findByRole('row', { name: /Blue Hour Live/ })).toBeVisible();
     expect(fetch.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1);
@@ -150,10 +173,10 @@ describe('Eventra admin workspace', () => {
       ? new Promise(resolve => { complete = resolve; }) : Promise.resolve(Response.json(url.endsWith(`/events/${events[0].id}`) ? { event: events[0] } : { events })));
     renderAdmin('/admin/events');
     const row = within(await screen.findByRole('row', { name: /Blue Hour Live/ }));
-    fireEvent.click(row.getByText('Manage')); fireEvent.click(row.getByRole('button', { name: 'Delete Event' }));
+    fireEvent.click(row.getByText('Manage')); fireEvent.click(screen.getByRole('button', { name: 'Delete event' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Delete event?' }));
     await dialog.findByText(/Current availability: 15 seats/);
-    const button = dialog.getByRole('button', { name: 'Confirm deletion' });
+    const button = dialog.getByRole('button', { name: 'Delete event' });
     fireEvent.click(button); fireEvent.click(button);
     expect(fetch.mock.calls.filter(([, options]) => options.method === 'DELETE')).toHaveLength(1);
     complete(Response.json({ message: 'Forbidden' }, { status: 403 }));
@@ -161,14 +184,14 @@ describe('Eventra admin workspace', () => {
     expect(screen.getByRole('row', { name: /Blue Hour Live/ })).toBeVisible();
   });
 
-  it.each(['Add Seats', 'Delete Event'])('closes %s without sending a mutation', async action => {
+  it.each(['Add seats', 'Delete event'])('closes %s without sending a mutation', async action => {
     renderAdmin('/admin/events');
     const row = within(await screen.findByRole('row', { name: /Blue Hour Live/ }));
     fireEvent.click(row.getByText('Manage'));
-    fireEvent.click(row.getByRole('button', { name: action }));
+    fireEvent.click(screen.getByRole('button', { name: action }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText('Event code: BLUE-001')).toBeVisible();
-    if (action === 'Add Seats') fireEvent.change(await dialog.findByLabelText('Additional Seats'), { target: { value: '3' } });
+    if (action === 'Add seats') fireEvent.change(await dialog.findByLabelText('Additional Seats'), { target: { value: '3' } });
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(fetch.mock.calls.every(([, options]) => !options.method || options.method === 'GET')).toBe(true);
@@ -180,10 +203,10 @@ describe('Eventra admin workspace', () => {
     renderAdmin(`/admin/events/${events[0].id}/edit`);
     expect(await screen.findByDisplayValue('Blue Hour Live')).toBeVisible();
     expect(screen.getByLabelText('Available seats')).toHaveAttribute('readonly');
-    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Ticket price'), { target: { value: '-1' } });
     expect(screen.getByText(/non-negative price/)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   });
 
   it('shows the original and updated schedule only while the saved schedule has changed', async () => {
@@ -201,7 +224,7 @@ describe('Eventra admin workspace', () => {
     expect(warning).toHaveTextContent('may affect customers with existing bookings');
     fireEvent.change(schedule, { target: { value: '' } });
     expect(warning).toHaveTextContent('Enter a valid date and time');
-    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     fireEvent.change(schedule, { target: { value: original } });
     expect(screen.queryByText('Schedule change')).not.toBeInTheDocument();
   });
@@ -218,7 +241,7 @@ describe('Eventra admin workspace', () => {
       .mockResolvedValue(Response.json({ event: { ...events[0], name: 'New name' } }));
     renderAdmin(`/admin/events/${events[0].id}/edit`);
     fireEvent.change(await screen.findByLabelText('Event name'), { target: { value: 'New name' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('Event saved successfully.')).toBeVisible();
     expect(fetch.mock.calls[1][1].method).toBe('PUT');
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ name: 'New name' });
@@ -237,11 +260,11 @@ describe('Eventra admin workspace', () => {
     fireEvent.keyDown(price, { key: 'ArrowUp' });
     expect(price).toHaveValue('1299.25');
     fireEvent.change(price, { target: { value: '1200.555' } });
-    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     fireEvent.change(price, { target: { value: '1200.50' } });
     fireEvent.blur(price);
     expect(price).toHaveValue('1200.5');
-    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('Event saved successfully.')).toBeVisible();
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ ticketPrice: 1200.5 });
   });
@@ -264,16 +287,16 @@ describe('Eventra admin workspace', () => {
       return Promise.resolve(Response.json({ events: [events[0]] }));
     });
     renderAdmin('/admin/events/new');
-    expect(screen.getByRole('button', { name: 'Create Event' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create event' })).toBeDisabled();
     fillCreateForm();
-    const button = screen.getByRole('button', { name: 'Create Event' });
+    const button = screen.getByRole('button', { name: 'Create event' });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ ...events[0], id: undefined, dateTime: new Date('2035-08-19T14:00').toISOString() });
     finish(Response.json({ event: events[0] }, { status: 201 }));
     expect(await screen.findByText('Event saved successfully.')).toBeVisible();
-    fireEvent.click(screen.getByRole('link', { name: 'Back to Manage Events' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to manage events' }));
     expect(await screen.findByRole('row', { name: /Blue Hour Live/ })).toBeVisible();
     expect(fetch.mock.calls.some(([url]) => url.endsWith('/events'))).toBe(true);
   });
@@ -295,12 +318,12 @@ describe('Eventra admin workspace', () => {
     renderAdmin(`/admin/events/${events[0].id}`);
     await screen.findByRole('heading', { name: 'Blue Hour Live' });
     current = { ...current, seatsAvailable: 11 };
-    fireEvent.click(screen.getByRole('button', { name: 'Add Seats' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add seats' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Add seats' }));
     expect(await dialog.findByText(/Current availability: 11 seats/)).toBeVisible();
     fireEvent.change(dialog.getByLabelText('Additional Seats'), { target: { value: '4' } });
     expect(dialog.getByText('Estimated availability: 15 seats')).toBeVisible();
-    fireEvent.click(dialog.getByRole('button', { name: 'Confirm add seats' }));
+    fireEvent.click(dialog.getByRole('button', { name: /^(Add seats|Add [0-9,]+ seats?)$/i }));
     expect(await screen.findByText('Seats added successfully.')).toBeVisible();
     expect(await screen.findByText(/16 seats available/)).toBeVisible();
   });
@@ -309,7 +332,7 @@ describe('Eventra admin workspace', () => {
     fetch.mockResolvedValue(Response.json({ message: 'Event code already exists' }, { status: 409 }));
     renderAdmin('/admin/events/new');
     fillCreateForm();
-    fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('An event with this code already exists.');
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   });

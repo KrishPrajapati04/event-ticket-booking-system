@@ -183,7 +183,7 @@ describe('Protected routes', () => {
     renderApp(['/events', '/admin/events']);
     expect(await screen.findByRole('heading', { level: 1, name: adminHeading })).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
     await expectPath('/login');
     expect(readSession()).toBeNull();

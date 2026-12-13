@@ -1,4 +1,4 @@
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 
@@ -43,7 +43,7 @@ export default function EventBookingAction({ event }) {
           setNow(Date.now());
         }
       }}>
-      Book tickets <ArrowUpRight size={18} aria-hidden="true" />
+      Book tickets <ArrowRight size={18} aria-hidden="true" />
     </Link>
   );
 }
